@@ -51,8 +51,6 @@ local THROW = { Min = 16, Max = 75, Damage = 12, Cooldown = 3.5 }
 local ROLLOFF_MIN, ROLLOFF_MAX = 40, 800
 local SOUNDS = {
 	Rumble = { "rbxassetid://2101148", 0.9, 0.45 }, -- the place's "Boom", slowed into a rumble
-	Punch = { "rbxassetid://5540424854", 0.8, 0.7 },
-	Slam = { "rbxassetid://2101148", 1, 0.7 },
 	Throw = { "rbxassetid://9120769331", 0.6, 0.9 },
 }
 
@@ -259,7 +257,6 @@ local function punch(g, target: Model)
 		local fist = g.Root.Position + g.Root.CFrame.LookVector * 4
 		SpellFX.Burst(fist, g.Color, 20, 18, 0.8)
 		SpellFX.Flash(fist, g.Glow, 4, 0.2)
-		sound("Punch", g.Root)
 	end
 	task.wait(0.35)
 	tweenJoint(j, base, 0.35)
@@ -288,7 +285,6 @@ local function slam(g)
 	SpellFX.Ring(CFrame.lookAt(ground, ground + Vector3.yAxis), g.Color, SLAM.Radius * 2.2, 0.5)
 	SpellFX.Smoke(ground, g.Color, 16)
 	SpellFX.Burst(ground, g.Color, 40, 26, 1)
-	sound("Slam", g.Root)
 	for _, m in ipairs(enemiesNear(g, ground, SLAM.Radius)) do
 		Combat.Damage(m, SLAM.Damage, g.Caster, { Kind = "Earth" })
 		Combat.Stun(m, SLAM.Stun)

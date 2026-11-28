@@ -840,7 +840,6 @@ local function petalCut(pos: Vector3, dir: Vector3)
 	ClientFX.EmitModel("Slash-Impact-01", CFrame.lookAt(pos, pos + dir), 1, "White")
 	ClientFX.EmitModel("Wind-01", CFrame.lookAt(pos, pos + dir), 0.6, "White")
 	ClientFX.EmitModel("Blood-02", CFrame.new(pos), 0.6, nil, 8)
-	ClientFX.Sound(CUT_SOUND, pos, 0.45, 1.8, 0.8)
 end
 
 ------------------------------------------------------------ events

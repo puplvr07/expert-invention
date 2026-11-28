@@ -46,7 +46,6 @@ local SOUNDS = {
 	Summon = { Id = "rbxasset://sounds/electronicpingshort.wav", Volume = 0.6, Speed = 0.55 },
 	Hum = { Id = "rbxassetid://112553783607296", Volume = 0.12, Speed = 1.8 },
 	Launch = { Id = "rbxasset://sounds/swoosh.wav", Volume = 0.7, Speed = 1.3 },
-	Splash = { Id = "rbxasset://sounds/impact_water.mp3", Volume = 0.5, Speed = 1.1 },
 	Fade = { Id = "rbxasset://sounds/electronicpingshort.wav", Volume = 0.25, Speed = 1.4 },
 }
 
@@ -207,7 +206,8 @@ local function makeBlob(color: Color3): BasePart
 			if e:IsA("ParticleEmitter") then
 				local copy = e:Clone()
 				copy.Enabled = true
-				copy.Color = ColorSequence.new(Color3.fromRGB(215, 240, 255), Color3.fromRGB(140, 205, 255))
+				-- Match the caster's magic color instead of a fixed light blue
+				copy.Color = ColorSequence.new(palette.Core, color)
 				copy.Rate = math.max(copy.Rate, 12)
 				copy.LightEmission = 0.45
 				copy.Lifetime = NumberRange.new(0.5, 0.9) -- a short bubbly trail behind it
@@ -229,7 +229,7 @@ end
 
 -- A handful of water droplets bursting out and falling. Used on its own for
 -- small pops and as part of the full splash.
-local function dropletBurst(pos: Vector3, scale: number)
+local function dropletBurst(pos: Vector3, color: Color3, scale: number)
 	local anchor = SpellFX.NewPart({
 		Name = "Splash",
 		Size = Vector3.one * 0.2,
@@ -237,10 +237,11 @@ local function dropletBurst(pos: Vector3, scale: number)
 		CFrame = CFrame.new(pos),
 	})
 	anchor.Parent = fxFolder
+	local palette = SpellFX.Palette(color)
 
 	local drops = Instance.new("ParticleEmitter")
 	drops.Enabled = false
-	drops.Color = ColorSequence.new(Color3.fromRGB(215, 240, 255), Color3.fromRGB(140, 205, 255))
+	drops.Color = ColorSequence.new(palette.Core, color)
 	drops.LightEmission = 0.4
 	drops.LightInfluence = 0
 	drops.Lifetime = NumberRange.new(0.5, 0.9)
@@ -260,7 +261,7 @@ local function dropletBurst(pos: Vector3, scale: number)
 	-- A little column of water shooting up through the middle
 	local column = Instance.new("ParticleEmitter")
 	column.Enabled = false
-	column.Color = ColorSequence.new(Color3.fromRGB(230, 245, 255), Color3.fromRGB(160, 215, 255))
+	column.Color = ColorSequence.new(palette.Core, color)
 	column.LightEmission = 0.4
 	column.LightInfluence = 0
 	column.Lifetime = NumberRange.new(0.4, 0.6)
@@ -279,7 +280,7 @@ local function dropletBurst(pos: Vector3, scale: number)
 	local mist = Instance.new("ParticleEmitter")
 	mist.Enabled = false
 	mist.Texture = "rbxasset://textures/particles/smoke_main.dds"
-	mist.Color = ColorSequence.new(Color3.fromRGB(225, 242, 255), Color3.fromRGB(180, 220, 255))
+	mist.Color = ColorSequence.new(palette.Core, palette.Mid)
 	mist.LightEmission = 0.2
 	mist.LightInfluence = 0.2
 	mist.Lifetime = NumberRange.new(0.5, 0.9)
@@ -304,8 +305,7 @@ end
 -- spreading across whatever surface is underneath.
 local function splash(pos: Vector3, color: Color3, scale: number?)
 	scale = scale or 1
-	playAt("Splash", pos)
-	dropletBurst(pos, scale)
+	dropletBurst(pos, color, scale)
 	-- Find the ground under the splash so the ripple sits on it (water
 	-- terrain counts too). Ripples on characters would look odd, so skip
 	-- those.
@@ -404,7 +404,7 @@ local function handle(player, aimAt)
 
 	local firstPos, firstDir = releasePoint()
 	SpellFX.Flash(firstPos, playerColor, 4, 0.3)
-	dropletBurst(firstPos, 0.6)
+	dropletBurst(firstPos, playerColor, 0.6)
 	StaffAnim.ClearCircle(char, circleToken, flying and 0.9 or 0.05)
 
 	local spirits = {}
@@ -442,7 +442,7 @@ local function handle(player, aimAt)
 		sp.State = "Orbiting"
 		sp.SpawnTime = os.clock()
 		SpellFX.Flash(pos, playerColor, 2, 0.2)
-		dropletBurst(pos, 0.3)
+		dropletBurst(pos, playerColor, 0.3)
 		if index == SPIRIT_COUNT then
 			SpellFX.Streaks(pos, dir, playerColor, 12)
 		end
@@ -468,7 +468,7 @@ local function handle(player, aimAt)
 				hum:Stop()
 			end
 			playAt("Fade", blob.Position)
-			dropletBurst(blob.Position, 0.5)
+			dropletBurst(blob.Position, playerColor, 0.5)
 			SpellFX.FadeOut(blob, 0.35)
 		end
 	end
