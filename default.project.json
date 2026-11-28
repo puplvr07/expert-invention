@@ -1,0 +1,161 @@
+{
+    "name":  "lemon",
+    "tree":  {
+                 "$className":  "DataModel",
+                 "Lighting":  {
+                                  "$properties":  {
+                                                      "Ambient":  [
+                                                                      0.0,
+                                                                      0.0,
+                                                                      0.0
+                                                                  ],
+                                                      "Brightness":  2.0,
+                                                      "EnvironmentDiffuseScale":  1.0,
+                                                      "EnvironmentSpecularScale":  1.0,
+                                                      "FogColor":  [
+                                                                       0.7529412508010864,
+                                                                       0.7529412508010864,
+                                                                       0.7529412508010864
+                                                                   ],
+                                                      "GeographicLatitude":  0.0,
+                                                      "GlobalShadows":  true,
+                                                      "LightAttenuationMode":  {
+                                                                                   "Enum":  0
+                                                                               },
+                                                      "OutdoorAmbient":  [
+                                                                             0.44,
+                                                                             0.37,
+                                                                             0.3
+                                                                         ],
+                                                      "Outlines":  false,
+                                                      "PrioritizeLightingQuality":  true,
+                                                      "SerializedOverrides":  {
+                                                                                  "BinaryString":  ""
+                                                                              },
+                                                      "ShadowSoftness":  0.20000000298023224,
+                                                      "Technology":  "ShadowMap",
+                                                      "TimeOfDay":  "16:45:00",
+                                                      "ColorShift_Top":  [
+                                                                             0.95,
+                                                                             0.82,
+                                                                             0.62
+                                                                         ],
+                                                      "ExposureCompensation":  0.15
+                                                  },
+                                  "$path":  "src/Lighting"
+                              },
+                 "ReplicatedFirst":  {
+                                         "$properties":  {
+                                                             "SerializedOverrides":  {
+                                                                                         "BinaryString":  ""
+                                                                                     }
+                                                         },
+                                         "$path":  "src/ReplicatedFirst"
+                                     },
+                 "ReplicatedStorage":  {
+                                           "$ignoreUnknownInstances":  true,
+                                           "$properties":  {
+                                                               "SerializedOverrides":  {
+                                                                                           "BinaryString":  ""
+                                                                                       }
+                                                           },
+                                           "$path":  "src/ReplicatedStorage"
+                                       },
+                 "ServerScriptService":  {
+                                             "$properties":  {
+                                                                 "SerializedOverrides":  {
+                                                                                             "BinaryString":  ""
+                                                                                         }
+                                                             },
+                                             "$path":  "src/ServerScriptService"
+                                         },
+                 "ServerStorage":  {
+                                       "$ignoreUnknownInstances":  true,
+                                       "$properties":  {
+                                                           "SerializedOverrides":  {
+                                                                                       "BinaryString":  ""
+                                                                                   }
+                                                       },
+                                       "$path":  "src/ServerStorage"
+                                   },
+                 "SoundService":  {
+                                      "$properties":  {
+                                                          "DefaultListenerLocation":  "Camera",
+                                                          "RespectFilteringEnabled":  true,
+                                                          "SerializedOverrides":  {
+                                                                                      "BinaryString":  ""
+                                                                                  }
+                                                      },
+                                      "$path":  "src/SoundService"
+                                  },
+                 "StarterGui":  {
+                                    "$properties":  {
+                                                        "ScreenOrientation":  "Sensor",
+                                                        "SerializedOverrides":  {
+                                                                                    "BinaryString":  ""
+                                                                                }
+                                                    },
+                                    "$path":  "src/StarterGui"
+                                },
+                 "StarterPack":  {
+                                     "$properties":  {
+                                                         "SerializedOverrides":  {
+                                                                                     "BinaryString":  ""
+                                                                                 }
+                                                     },
+                                     "$path":  "src/StarterPack"
+                                 },
+                 "StarterPlayer":  {
+                                       "$properties":  {
+                                                           "AvatarJointUpgrade":  "Enabled",
+                                                           "CameraMaxZoomDistance":  128.0,
+                                                           "CharacterBreakJointsOnDeath":  false,
+                                                           "CharacterUseJumpPower":  false,
+                                                           "SerializedOverrides":  {
+                                                                                       "BinaryString":  ""
+                                                                                   },
+                                                           "UseImprovedCharacterEvents":  {
+                                                                                              "Enum":  0
+                                                                                          }
+                                                       },
+                                       "$path":  "src/StarterPlayer"
+                                   },
+                 "Teams":  {
+                               "$properties":  {
+                                                   "SerializedOverrides":  {
+                                                                               "BinaryString":  ""
+                                                                           }
+                                               },
+                               "$path":  "src/Teams"
+                           },
+                 "Workspace":  {
+                                   "$ignoreUnknownInstances":  true,
+                                   "Baseplate":  {
+                                                     "$className":  "Part",
+                                                     "$properties":  {
+                                                                         "Anchored":  true,
+                                                                         "Locked":  true,
+                                                                         "Size":  [
+                                                                                      2048,
+                                                                                      16,
+                                                                                      2048
+                                                                                  ],
+                                                                         "Position":  [
+                                                                                          0,
+                                                                                          -8,
+                                                                                          0
+                                                                                      ],
+                                                                         "Color":  [
+                                                                                       0.42,
+                                                                                       0.39,
+                                                                                       0.34
+                                                                                   ],
+                                                                         "Material":  "Cobblestone",
+                                                                         "TopSurface":  "Smooth",
+                                                                         "BottomSurface":  "Smooth"
+                                                                     },
+                                                     "$ignoreUnknownInstances":  false
+                                                 }
+                               }
+             }
+}

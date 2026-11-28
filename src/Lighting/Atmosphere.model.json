@@ -1,0 +1,22 @@
+{
+  "className": "Atmosphere",
+  "properties": {
+    "Offset": 0.25,
+    "Decay": [
+      0.55,
+      0.45,
+      0.34
+    ],
+    "Density": 0.33,
+    "Color": [
+      0.86,
+      0.78,
+      0.64
+    ],
+    "Glare": 0.3,
+    "Haze": 1.2,
+    "SerializedOverrides": {
+      "BinaryString": ""
+    }
+  }
+}
