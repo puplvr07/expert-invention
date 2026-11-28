@@ -28,19 +28,23 @@ local localPlayer = Players.LocalPlayer
 -- public or owned by you / Roblox).
 local SOUNDS = {
 	BoltCast = { Id = "rbxasset://sounds/swoosh.wav", Volume = 0.5, Speed = 1.6 },
-	-- Barrage shots: a bright crystal chime, cut short (spell hits are
-	-- intentionally silent)
+	-- Barrage shots: a bright crystal chime (cut short), and the impact sound
+	-- from the place's own "vfx pack"
 	BarrageCast = { Id = "rbxassetid://9116394545", Volume = 0.3, Speed = 1.7, Life = 0.35 }, -- "Magic Glows Soft Clusters Of Chiming Hits 1"
+	BarrageHit = { Id = "rbxassetid://5540424854", Volume = 0.22, Speed = 1.35, Life = 0.5 }, -- vfx pack > Explosion > Hit > Impact
 	-- Beam volley shots, clash and telekinesis
 	VolleyShot = { Id = "rbxassetid://9116231442", Volume = 0.3, Speed = 2.1, Life = 0.35 }, -- "Laser Cannon 207", fast
 	ClashLoop = { Id = "rbxassetid://133964855452065", Volume = 0.6, Speed = 0.85 }, -- "Laser Beam Loop V3"
 	ClashEnd = { Id = "rbxassetid://9057675920", Volume = 0.8, Speed = 0.8 }, -- "Laser Explosion"
 	RockRip = { Id = "rbxassetid://2101148", Volume = 0.25, Speed = 1.6, Life = 0.5 }, -- "Boom" from the place
 	RockThrow = { Id = "rbxassetid://9120769331", Volume = 0.5, Speed = 1.4, Life = 1 }, -- "Wind Whoosh Sonic Boom"
+	RockHit = { Id = "rbxassetid://5540424854", Volume = 0.3, Speed = 0.9, Life = 0.6 },
+	BoltHit = { Id = "rbxassetid://2248511", Volume = 0.3, Speed = 1.7 },
 	Zoltraak = { Id = "rbxassetid://9116231442", Volume = 0.8, Speed = 1.35 }, -- "Laser Cannon 207"
+	ZoltraakImpact = { Id = "rbxassetid://9057675920", Volume = 0.55, Speed = 1.1 }, -- "Laser Explosion"
 }
 local lastPlayed: { [string]: number } = {}
-local MIN_GAP = { BarrageCast = 0.08, VolleyShot = 0.1, RockRip = 0.12 } -- keep rapid casts from stacking
+local MIN_GAP = { BarrageCast = 0.08, BarrageHit = 0.08, VolleyShot = 0.1, RockRip = 0.12, RockHit = 0.08 } -- keep rapid casts from stacking
 
 local function play(kind: string, pos: Vector3, scale: number?, mine: boolean?)
 	local gap = MIN_GAP[kind]
@@ -585,6 +589,7 @@ local function impact(kind: string, pos: Vector3, normal: Vector3, color: Color3
 				ClientFX.Burn(root, color, burn)
 			end
 		end
+		play(scale < 0.8 and "BarrageHit" or "BoltHit", pos, scale, mine)
 	elseif kind == "World" then
 		ClientFX.Flash(pos, color, 6 * scale, 0.3)
 		ClientFX.Ring(facing, color, 8 * scale, 0.4)
@@ -595,10 +600,12 @@ local function impact(kind: string, pos: Vector3, normal: Vector3, color: Color3
 		if scale >= 0.8 then
 			ClientFX.PlayTemplate("StarExplosion", CFrame.new(pos), 0.08, nil, color)
 		end
+		play(scale < 0.8 and "BarrageHit" or "BoltHit", pos, scale, mine)
 		shakeIfNear(pos, 0.35 * scale, 35)
 	elseif kind == "Shield" then
 		ClientFX.Flash(pos, color, 3 * scale, 0.2)
 		ClientFX.Streaks(pos, n, color, math.floor(10 * scale), 60, 30)
+		play(scale < 0.8 and "BarrageHit" or "BoltHit", pos, scale * 0.7, mine)
 	else -- Fizzle
 		ClientFX.Flash(pos, color, 2 * scale, 0.2)
 		ClientFX.Puff(pos, color, 3, 0.6 * scale)
@@ -713,6 +720,7 @@ local function zoltraak(startPos: Vector3, endPos: Vector3, color: Color3, kind:
 	ClientFX.Ring(CFrame.lookAt(endPos, endPos - dir), color, 12, 0.45)
 
 	play("Zoltraak", startPos)
+	play("ZoltraakImpact", endPos, nil, mine)
 	shakeIfNear(startPos, 0.8, 35)
 	shakeIfNear(endPos, 0.5, 30)
 end

@@ -46,6 +46,7 @@ local SOUNDS = {
 	Summon = { Id = "rbxasset://sounds/electronicpingshort.wav", Volume = 0.6, Speed = 0.55 },
 	Hum = { Id = "rbxassetid://112553783607296", Volume = 0.12, Speed = 1.8 },
 	Launch = { Id = "rbxasset://sounds/swoosh.wav", Volume = 0.7, Speed = 1.3 },
+	Splash = { Id = "rbxasset://sounds/impact_water.mp3", Volume = 0.5, Speed = 1.1 },
 	Fade = { Id = "rbxasset://sounds/electronicpingshort.wav", Volume = 0.25, Speed = 1.4 },
 }
 
@@ -305,6 +306,7 @@ end
 -- spreading across whatever surface is underneath.
 local function splash(pos: Vector3, color: Color3, scale: number?)
 	scale = scale or 1
+	playAt("Splash", pos)
 	dropletBurst(pos, color, scale)
 	-- Find the ground under the splash so the ripple sits on it (water
 	-- terrain counts too). Ripples on characters would look odd, so skip
