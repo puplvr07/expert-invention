@@ -233,7 +233,7 @@ local function shapeBolt(b: any, element: string?, color: Color3, scale: number)
 		local churn = Instance.new("ParticleEmitter")
 		churn.Shape = Enum.ParticleEmitterShape.Sphere
 		churn.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
-		churn.ShapeInOut = Enum.ParticleEmitterShapeInOut.InOut
+		churn.ShapeInOut = Enum.ParticleEmitterShapeInOut.InAndOut
 		churn.LockedToPart = true
 		churn.Color = ColorSequence.new(Color3.fromRGB(215, 240, 255), Color3.fromRGB(140, 205, 255))
 		churn.LightEmission = 0.5

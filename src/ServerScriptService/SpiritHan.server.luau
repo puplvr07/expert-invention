@@ -121,7 +121,7 @@ local function makeBlob(color: Color3): BasePart
 	churn.Name = "Churn"
 	churn.Shape = Enum.ParticleEmitterShape.Sphere
 	churn.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
-	churn.ShapeInOut = Enum.ParticleEmitterShapeInOut.InOut
+	churn.ShapeInOut = Enum.ParticleEmitterShapeInOut.InAndOut
 	churn.LockedToPart = true
 	churn.Color = ColorSequence.new(palette.Core, color)
 	churn.LightEmission = 0.5
