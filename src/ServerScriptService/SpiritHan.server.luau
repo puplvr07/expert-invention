@@ -1,6 +1,7 @@
 -- Spirits (Q): level the staff, a rune circle opens at the tip, and
--- will-o'-the-wisps pour out of it. They drift around the caster, then dive
--- at the nearest enemy.
+-- Spirits (Q): level the staff, a rune circle opens at the tip, and blobs of
+-- water pour out of it. They drift around the caster, then dive at the nearest
+-- enemy and burst into a splash of droplets.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Players = game:GetService("Players")
@@ -35,16 +36,17 @@ local SPIRIT_CLASH_PUSH = 2 -- each spirit hitting a clashing enemy pushes your 
 local LIFETIME = 15
 local DIVE_SPEED = 45
 local RELEASE_TIME = 0.42 -- the swipe starts sweeping through here in the Summon animation
-local SWIPE_SPACING = 0.04 -- seconds between wisps peeling off the staff tip
+local SWIPE_SPACING = 0.04 -- seconds between blobs peeling off the staff tip
 local EMERGE_TIME = 0.9
 local CIRCLE_SIZE = 4
+local BLOB_SIZE = 1.15 -- the resting size of a water blob
 
 -- Sounds. Swap these IDs for your own if you like.
 local SOUNDS = {
 	Summon = { Id = "rbxasset://sounds/electronicpingshort.wav", Volume = 0.6, Speed = 0.55 },
 	Hum = { Id = "rbxassetid://112553783607296", Volume = 0.12, Speed = 1.8 },
 	Launch = { Id = "rbxasset://sounds/swoosh.wav", Volume = 0.7, Speed = 1.3 },
-	Impact = { Id = "rbxassetid://2248511", Volume = 0.35, Speed = 1.6 },
+	Splash = { Id = "rbxasset://sounds/impact_water.mp3", Volume = 0.5, Speed = 1.1 },
 	Fade = { Id = "rbxasset://sounds/electronicpingshort.wav", Volume = 0.25, Speed = 1.4 },
 }
 
@@ -78,174 +80,247 @@ Players.PlayerRemoving:Connect(function(player)
 	lastCast[player] = nil
 end)
 
--- A will-o'-the-wisp: a bright core in a flickering flame, trailing embers
--- that float upward.
-local function makeWisp(color: Color3): BasePart
+-- A blob of water: a glassy droplet shell around a glowing core, churning
+-- with bubbles, shedding droplets and mist as it moves. The shell carries a
+-- sphere mesh instead of the Ball shape so it can squash and stretch into a
+-- teardrop while it dives.
+local function makeBlob(color: Color3): BasePart
 	local palette = SpellFX.Palette(color)
+	local shell = SpellFX.NewPart({
+		Name = "Blob",
+		Material = Enum.Material.Glass,
+		Color = color:Lerp(Color3.new(1, 1, 1), 0.3),
+		Transparency = 0.25,
+		Size = Vector3.one * BLOB_SIZE,
+	})
+	local mesh = Instance.new("SpecialMesh")
+	mesh.MeshType = Enum.MeshType.Sphere
+	mesh.Parent = shell
+
+	-- Sunlight caught inside the water
 	local core = SpellFX.NewPart({
-		Name = "Wisp",
+		Name = "Core",
 		Shape = Enum.PartType.Ball,
 		Material = Enum.Material.Neon,
 		Color = palette.Core,
+		Transparency = 0.12,
 		Size = Vector3.one * 0.55,
 	})
+	core.Parent = shell
 
 	local light = Instance.new("PointLight")
 	light.Name = "Glow"
-	light.Color = color
-	light.Range = 9
-	light.Brightness = 2
+	light.Color = palette.Core
+	light.Range = 8
+	light.Brightness = 1.2
 	light.Shadows = false
-	light.Parent = core
+	light.Parent = shell
 
-	-- Flame body hugging the core
-	local flame = Instance.new("ParticleEmitter")
-	flame.Name = "Flame"
-	flame.Texture = "rbxasset://textures/particles/fire_main.dds"
-	flame.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, palette.Core),
-		ColorSequenceKeypoint.new(0.4, color),
-		ColorSequenceKeypoint.new(1, palette.Dark),
-	})
-	flame.LightEmission = 1
-	flame.LightInfluence = 0
-	flame.Rate = 45
-	flame.Lifetime = NumberRange.new(0.25, 0.45)
-	flame.Speed = NumberRange.new(0.5, 1.2)
-	flame.SpreadAngle = Vector2.new(25, 25)
-	flame.Acceleration = Vector3.new(0, 4, 0)
-	flame.RotSpeed = NumberRange.new(-120, 120)
-	flame.Rotation = NumberRange.new(0, 360)
-	flame.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 1.1),
-		NumberSequenceKeypoint.new(1, 0.1),
-	})
-	flame.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.3),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	flame.Parent = core
-
-	-- Wispy puffs left behind, drifting up (like the green flames you sent)
-	local puffs = Instance.new("ParticleEmitter")
-	puffs.Name = "Puffs"
-	puffs.Texture = "rbxasset://textures/particles/fire_main.dds"
-	puffs.Color = ColorSequence.new(color, palette.Dark)
-	puffs.LightEmission = 0.8
-	puffs.LightInfluence = 0
-	puffs.Rate = 18
-	puffs.Lifetime = NumberRange.new(0.8, 1.4)
-	puffs.Speed = NumberRange.new(0.3, 0.8)
-	puffs.SpreadAngle = Vector2.new(180, 180)
-	puffs.Acceleration = Vector3.new(0, 3, 0)
-	puffs.Drag = 1.5
-	puffs.RotSpeed = NumberRange.new(-60, 60)
-	puffs.Rotation = NumberRange.new(0, 360)
-	puffs.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.6),
-		NumberSequenceKeypoint.new(0.4, 0.9),
+	-- Bubbles churning around inside the blob
+	local churn = Instance.new("ParticleEmitter")
+	churn.Name = "Churn"
+	churn.Shape = Enum.ParticleEmitterShape.Sphere
+	churn.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
+	churn.ShapeInOut = Enum.ParticleEmitterShapeInOut.InOut
+	churn.LockedToPart = true
+	churn.Color = ColorSequence.new(palette.Core, color)
+	churn.LightEmission = 0.5
+	churn.LightInfluence = 0
+	churn.Rate = 14
+	churn.Lifetime = NumberRange.new(0.4, 0.8)
+	churn.Speed = NumberRange.new(0.6, 1.6)
+	churn.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.1),
+		NumberSequenceKeypoint.new(0.5, 0.22),
 		NumberSequenceKeypoint.new(1, 0),
 	})
-	puffs.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.45),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	puffs.Parent = core
+	churn.Transparency = NumberSequence.new(0.15, 0.8)
+	churn.Parent = shell
 
-	-- Tiny sparkling motes
-	local motes = Instance.new("ParticleEmitter")
-	motes.Name = "Motes"
-	motes.Color = ColorSequence.new(palette.Core)
-	motes.LightEmission = 1
-	motes.LightInfluence = 0
-	motes.Rate = 10
-	motes.Lifetime = NumberRange.new(0.6, 1.2)
-	motes.Speed = NumberRange.new(1, 2.5)
-	motes.SpreadAngle = Vector2.new(180, 180)
-	motes.Drag = 2
-	motes.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.15),
+	-- Droplets shed off the back, arcing down like a real wake
+	local drops = Instance.new("ParticleEmitter")
+	drops.Name = "Droplets"
+	drops.Color = ColorSequence.new(palette.Core, color)
+	drops.LightEmission = 0.35
+	drops.LightInfluence = 0
+	drops.EmissionDirection = Enum.NormalId.Back
+	drops.Rate = 24
+	drops.Lifetime = NumberRange.new(0.45, 0.8)
+	drops.Speed = NumberRange.new(2, 4.5)
+	drops.SpreadAngle = Vector2.new(14, 14)
+	drops.Acceleration = Vector3.new(0, -30, 0)
+	drops.Drag = 1.5
+	drops.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.22),
+		NumberSequenceKeypoint.new(0.7, 0.12),
 		NumberSequenceKeypoint.new(1, 0),
 	})
-	motes.Parent = core
+	drops.Transparency = NumberSequence.new(0.1, 1)
+	drops.Parent = shell
+
+	-- Fine mist hanging in the blob's wake
+	local mist = Instance.new("ParticleEmitter")
+	mist.Name = "Mist"
+	mist.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	mist.Color = ColorSequence.new(palette.Core, color)
+	mist.LightEmission = 0.25
+	mist.LightInfluence = 0.2
+	mist.EmissionDirection = Enum.NormalId.Back
+	mist.Rate = 7
+	mist.Lifetime = NumberRange.new(0.6, 1.1)
+	mist.Speed = NumberRange.new(0.5, 1.5)
+	mist.SpreadAngle = Vector2.new(25, 25)
+	mist.Drag = 2
+	mist.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.5),
+		NumberSequenceKeypoint.new(1, 1.4),
+	})
+	mist.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.55),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	mist.Parent = shell
 
 	local a0 = Instance.new("Attachment")
-	a0.Position = Vector3.new(0, 0.2, 0)
-	a0.Parent = core
+	a0.Position = Vector3.new(0, 0.3, 0)
+	a0.Parent = shell
 	local a1 = Instance.new("Attachment")
-	a1.Position = Vector3.new(0, -0.2, 0)
-	a1.Parent = core
+	a1.Position = Vector3.new(0, -0.3, 0)
+	a1.Parent = shell
 	local trail = Instance.new("Trail")
 	trail.Attachment0 = a0
 	trail.Attachment1 = a1
-	trail.Lifetime = 0.35
+	trail.Lifetime = 0.3
 	trail.FaceCamera = true
-	trail.LightEmission = 1
+	trail.LightEmission = 0.45
 	trail.Color = ColorSequence.new(palette.Core, color)
-	trail.Transparency = NumberSequence.new(0.3, 1)
+	trail.Transparency = NumberSequence.new(0.4, 1)
 	trail.WidthScale = NumberSequence.new(1, 0)
-	trail.Parent = core
+	trail.Parent = shell
 
-	-- Your water effects (ReplicatedStorage.SpellModels): the spirit becomes a
-	-- churning orb of water instead of a flame
+	-- Your "water vfx" bubbles (if you dropped the model in the place) ride
+	-- along on top of the built-in look
 	local models = game:GetService("ReplicatedStorage"):FindFirstChild("SpellModels")
-	local found = false
-	-- Your "water vfx" bubbles, light blue: the spirit is a ball of bubbling water
-	local blue = ColorSequence.new(Color3.fromRGB(215, 240, 255), Color3.fromRGB(140, 205, 255))
-	for _, name in ipairs({ "water vfx" }) do
-		local template = models and models:FindFirstChild(name)
-		if template then
-			for _, e in ipairs(template:GetDescendants()) do
-				if e:IsA("ParticleEmitter") then
-					local copy = e:Clone()
-					copy.Enabled = true
-					copy.Color = blue
-					copy.Rate = math.max(copy.Rate, 12)
-					copy.LightEmission = 0.45
-					copy.Lifetime = NumberRange.new(0.5, 0.9) -- a short bubbly trail behind it
-					if name == "Bubbles" then
-						-- Little bubbles fizzing off and drifting up
-						copy.Rate = 25
-						copy.Lifetime = NumberRange.new(0.5, 1.1)
-						copy.Speed = NumberRange.new(1, 3)
-						copy.SpreadAngle = Vector2.new(180, 180)
-						copy.Acceleration = Vector3.new(0, 3, 0)
-						copy.Drag = 2
-						copy.LightEmission = 0.35
-						copy.Orientation = Enum.ParticleOrientation.FacingCamera
+	local template = models and models:FindFirstChild("water vfx")
+	if template then
+		for _, e in ipairs(template:GetDescendants()) do
+			if e:IsA("ParticleEmitter") then
+				local copy = e:Clone()
+				copy.Enabled = true
+				copy.Color = ColorSequence.new(Color3.fromRGB(215, 240, 255), Color3.fromRGB(140, 205, 255))
+				copy.Rate = math.max(copy.Rate, 12)
+				copy.LightEmission = 0.45
+				copy.Lifetime = NumberRange.new(0.5, 0.9) -- a short bubbly trail behind it
+				copy.Size = NumberSequence.new((function()
+					local kps = {}
+					for _, kp in ipairs(e.Size.Keypoints) do
+						table.insert(kps, NumberSequenceKeypoint.new(kp.Time, kp.Value * 0.45, kp.Envelope * 0.45))
 					end
-					copy.Size = NumberSequence.new((function()
-						local kps = {}
-						for _, kp in ipairs(e.Size.Keypoints) do
-							table.insert(kps, NumberSequenceKeypoint.new(kp.Time, kp.Value * 0.45, kp.Envelope * 0.45))
-						end
-						return kps
-					end)())
-					copy.Parent = core
-					found = true
-				end
-			end
-		end
-	end
-	if found then
-		core.Material = Enum.Material.Glass
-		core.Transparency = 0.3
-		core.Color = color:Lerp(Color3.new(1, 1, 1), 0.3)
-		for _, e in ipairs(core:GetChildren()) do
-			if e:IsA("ParticleEmitter") and (e.Name == "Flame" or e.Name == "Puffs") then
-				e.Enabled = false
+					return kps
+				end)())
+				copy.Parent = shell
 			end
 		end
 	end
 
-	makeSound("Hum", core, true)
-	return core
+	makeSound("Hum", shell, true)
+	return shell
 end
 
--- A splash where a spirit lands (drawn by clients from your Splash-01 model)
-local function splash(pos: Vector3)
-	-- A light-blue burst of your "water vfx" bubbles
-	ShieldService.FXEvent:FireAllClients("EmitModel", "water vfx", CFrame.new(pos), 0.8, nil, 10)
+-- A handful of water droplets bursting out and falling. Used on its own for
+-- small pops and as part of the full splash.
+local function dropletBurst(pos: Vector3, scale: number)
+	local anchor = SpellFX.NewPart({
+		Name = "Splash",
+		Size = Vector3.one * 0.2,
+		Transparency = 1,
+		CFrame = CFrame.new(pos),
+	})
+	anchor.Parent = fxFolder
+
+	local drops = Instance.new("ParticleEmitter")
+	drops.Enabled = false
+	drops.Color = ColorSequence.new(Color3.fromRGB(215, 240, 255), Color3.fromRGB(140, 205, 255))
+	drops.LightEmission = 0.4
+	drops.LightInfluence = 0
+	drops.Lifetime = NumberRange.new(0.5, 0.9)
+	drops.Speed = NumberRange.new(8 * scale, 18 * scale)
+	drops.SpreadAngle = Vector2.new(65, 65)
+	drops.Acceleration = Vector3.new(0, -55, 0)
+	drops.Drag = 1.2
+	drops.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.3 * scale),
+		NumberSequenceKeypoint.new(0.6, 0.18 * scale),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	drops.Transparency = NumberSequence.new(0.1, 1)
+	drops.Parent = anchor
+	drops:Emit(math.floor(26 * scale + 6))
+
+	-- A little column of water shooting up through the middle
+	local column = Instance.new("ParticleEmitter")
+	column.Enabled = false
+	column.Color = ColorSequence.new(Color3.fromRGB(230, 245, 255), Color3.fromRGB(160, 215, 255))
+	column.LightEmission = 0.4
+	column.LightInfluence = 0
+	column.Lifetime = NumberRange.new(0.4, 0.6)
+	column.Speed = NumberRange.new(14, 20)
+	column.SpreadAngle = Vector2.new(14, 14)
+	column.Acceleration = Vector3.new(0, -70, 0)
+	column.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.32 * scale),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	column.Transparency = NumberSequence.new(0.05, 1)
+	column.Parent = anchor
+	column:Emit(math.floor(8 * scale))
+
+	-- Fine mist hanging where the water burst
+	local mist = Instance.new("ParticleEmitter")
+	mist.Enabled = false
+	mist.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	mist.Color = ColorSequence.new(Color3.fromRGB(225, 242, 255), Color3.fromRGB(180, 220, 255))
+	mist.LightEmission = 0.2
+	mist.LightInfluence = 0.2
+	mist.Lifetime = NumberRange.new(0.5, 0.9)
+	mist.Speed = NumberRange.new(1, 3)
+	mist.SpreadAngle = Vector2.new(180, 180)
+	mist.Drag = 3
+	mist.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.6 * scale),
+		NumberSequenceKeypoint.new(1, 1.6 * scale),
+	})
+	mist.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.5),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	mist.Parent = anchor
+	mist:Emit(math.floor(6 * scale))
+
+	Debris:AddItem(anchor, 2)
+end
+
+-- A splash where a blob bursts: a sound, droplets flying, and a ripple
+-- spreading across whatever surface is underneath.
+local function splash(pos: Vector3, color: Color3, scale: number?)
+	scale = scale or 1
+	playAt("Splash", pos)
+	dropletBurst(pos, scale)
+	-- Find the ground under the splash so the ripple sits on it (water
+	-- terrain counts too). Ripples on characters would look odd, so skip
+	-- those.
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { fxFolder }
+	local hit = workspace:Raycast(pos, Vector3.new(0, -9, 0), params)
+	local hitModel = hit and hit.Instance:FindFirstAncestorWhichIsA("Model")
+	if hit and not (hitModel and hitModel:FindFirstChildOfClass("Humanoid")) then
+		local rippleCf = CFrame.lookAt(hit.Position + hit.Normal * 0.1, hit.Position + hit.Normal * 0.1 + hit.Normal)
+		SpellFX.Ring(rippleCf, color, 5 * scale, 0.4)
+		task.delay(0.08, function()
+			SpellFX.Ring(rippleCf, color, 3.5 * scale, 0.35)
+		end)
+	end
 end
 
 local function getClosestEnemy(casterChar: Model, centerPos: Vector3): BasePart?
@@ -314,7 +389,7 @@ local function handle(player, aimAt)
 		return
 	end
 
-	-- On foot the staff is swiped one-handed and the wisps peel off its tip
+	-- On foot the staff is swiped one-handed and the blobs peel off its tip
 	-- along the arc. While flying they come out of the hand circle together.
 	local flying = char:GetAttribute("IsFlying") == true
 	local function releasePoint(): (Vector3, Vector3)
@@ -329,7 +404,7 @@ local function handle(player, aimAt)
 
 	local firstPos, firstDir = releasePoint()
 	SpellFX.Flash(firstPos, playerColor, 4, 0.3)
-	SpellFX.Burst(firstPos, playerColor, 20, 14, 0.35)
+	dropletBurst(firstPos, 0.6)
 	StaffAnim.ClearCircle(char, circleToken, flying and 0.9 or 0.05)
 
 	local spirits = {}
@@ -344,12 +419,15 @@ local function handle(player, aimAt)
 		})
 	end
 
-	local function spawnWisp(sp, index: number)
+	local function spawnBlob(sp, index: number)
 		local pos, dir = releasePoint()
-		local wisp = makeWisp(playerColor)
-		wisp.CFrame = CFrame.new(pos)
-		wisp.Parent = fxFolder
-		local hum = wisp:FindFirstChild("HumSound")
+		local blob = makeBlob(playerColor)
+		blob.CFrame = CFrame.new(pos)
+		-- Start squashed wide and flat; the orbit motion pops it open
+		blob.Size = BLOB_SIZE * Vector3.new(1.3, 1.3, 0.75)
+		blob.Parent = fxFolder
+		sp.Core = blob:FindFirstChild("Core")
+		local hum = blob:FindFirstChild("HumSound")
 		if hum and hum:IsA("Sound") then
 			hum:Play()
 		end
@@ -357,13 +435,14 @@ local function handle(player, aimAt)
 		local spread = CFrame.lookAt(Vector3.zero, dir)
 			* CFrame.Angles(0, 0, (index / SPIRIT_COUNT) * math.pi * 2)
 			* CFrame.Angles(math.rad(flying and 22 or 12), 0, 0)
-		sp.Instance = wisp
+		sp.Instance = blob
 		sp.ReleasePos = pos
 		sp.OutDir = spread.LookVector
 		sp.Pos = pos
 		sp.State = "Orbiting"
 		sp.SpawnTime = os.clock()
 		SpellFX.Flash(pos, playerColor, 2, 0.2)
+		dropletBurst(pos, 0.3)
 		if index == SPIRIT_COUNT then
 			SpellFX.Streaks(pos, dir, playerColor, 12)
 		end
@@ -382,15 +461,15 @@ local function handle(player, aimAt)
 		if not sp.Instance then
 			return
 		end
-		local wisp = sp.Instance
-		if wisp.Parent then
-			local hum = wisp:FindFirstChild("HumSound")
+		local blob = sp.Instance
+		if blob.Parent then
+			local hum = blob:FindFirstChild("HumSound")
 			if hum and hum:IsA("Sound") then
 				hum:Stop()
 			end
-			playAt("Fade", wisp.Position)
-			SpellFX.Burst(wisp.Position, playerColor, 12, 6, 0.35)
-			SpellFX.FadeOut(wisp, 0.35)
+			playAt("Fade", blob.Position)
+			dropletBurst(blob.Position, 0.5)
+			SpellFX.FadeOut(blob, 0.35)
 		end
 	end
 
@@ -414,21 +493,37 @@ local function handle(player, aimAt)
 			if sp.State == "Pending" then
 				aliveCount += 1
 				if os.clock() >= sp.SpawnAt then
-					spawnWisp(sp, index)
+					spawnBlob(sp, index)
 				end
 				continue
 			end
-			local wisp = sp.Instance
+			local blob = sp.Instance
 			if sp.State == "Dead" then
 				continue
 			end
 			aliveCount += 1
 			local age = os.clock() - sp.SpawnTime
 
-			-- Flicker like a flame
-			local glow = wisp:FindFirstChild("Glow")
+			-- Shimmer like light passing through water
+			local glow = blob:FindFirstChild("Glow")
 			if glow and glow:IsA("PointLight") then
-				glow.Brightness = 1.6 + math.noise(elapsed * 8, sp.Seed) * 1.2
+				glow.Brightness = 1.1 + math.noise(elapsed * 8, sp.Seed) * 0.5
+			end
+
+			-- The blob squashes and stretches: round while it drifts, wide
+			-- when it pops out of the staff, teardrop while it dives
+			local core = sp.Core
+			if sp.State == "Attacking" then
+				local e = math.clamp((sp.Speed - 8) / (DIVE_SPEED - 8), 0, 1)
+				blob.Size = BLOB_SIZE * Vector3.new(1 - e * 0.18, 1 - e * 0.18, 1 + e * 0.6)
+			else
+				local wobble = 1 + math.noise(elapsed * 6, sp.Seed) * 0.08
+				local pop = math.clamp(age / 0.35, 0, 1)
+				local squash = wobble + (1 - pop) * 0.3
+				blob.Size = BLOB_SIZE * Vector3.new(squash, squash, 1 / squash)
+			end
+			if core then
+				core.CFrame = blob.CFrame
 			end
 
 			if sp.State == "Orbiting" then
@@ -437,8 +532,8 @@ local function handle(player, aimAt)
 					sp.Target = target
 					sp.Speed = 8
 					launchCooldown = 0.4
-					SpellFX.Flash(wisp.Position, playerColor, 2, 0.2)
-					local s = makeSound("Launch", wisp)
+					SpellFX.Flash(blob.Position, playerColor, 2, 0.2)
+					local s = makeSound("Launch", blob)
 					s:Play()
 					Debris:AddItem(s, 2)
 				else
@@ -457,7 +552,7 @@ local function handle(player, aimAt)
 					-- Ease toward the goal so motion stays floaty
 					sp.Pos = sp.Pos:Lerp(orbitPos, math.min(1, (age < EMERGE_TIME and 20 or 6) * dt))
 					local ahead = sp.Pos + (orbitPos - sp.Pos) + Vector3.new(-math.sin(angle), 0, math.cos(angle))
-					wisp.CFrame = CFrame.lookAt(sp.Pos, ahead)
+					blob.CFrame = CFrame.lookAt(sp.Pos, ahead)
 				end
 			elseif sp.State == "Attacking" then
 				if sp.Target and sp.Target.Parent then
@@ -475,17 +570,14 @@ local function handle(player, aimAt)
 								Combat.ClashBoost(victim, player, SPIRIT_CLASH_PUSH)
 							end
 						end
-						local humSound = wisp:FindFirstChild("HumSound")
+						local humSound = blob:FindFirstChild("HumSound")
 						if humSound and humSound:IsA("Sound") then
 							humSound:Stop()
 						end
-						playAt("Impact", sp.Pos)
-						splash(sp.Pos)
-						SpellFX.Flash(sp.Pos, playerColor, 4, 0.3)
-						SpellFX.Ring(CFrame.lookAt(sp.Pos, sp.Pos + toTarget), playerColor, 5, 0.3)
-						SpellFX.Burst(sp.Pos, playerColor, 25, 20, 0.45)
+						splash(sp.Pos, playerColor, 1)
+						SpellFX.Flash(sp.Pos, playerColor, 3.5, 0.25)
 						sp.State = "Dead"
-						SpellFX.FadeOut(wisp, 0.15)
+						SpellFX.FadeOut(blob, 0.15)
 					else
 						-- Accelerate into a slightly wobbly dive
 						sp.Speed = math.min(DIVE_SPEED, sp.Speed + 90 * dt)
@@ -496,20 +588,18 @@ local function handle(player, aimAt)
 						local block = workspace:Raycast(sp.Pos, step * 1.5, shieldParams)
 						if block and ShieldService.OwnerOf(block.Instance) ~= player
 							and ShieldService.Hit(block.Instance, DAMAGE_PER_HIT, block.Position, 3) then
-							local humSound = wisp:FindFirstChild("HumSound")
+							local humSound = blob:FindFirstChild("HumSound")
 							if humSound and humSound:IsA("Sound") then
 								humSound:Stop()
 							end
-							playAt("Impact", block.Position)
-							splash(block.Position)
-							SpellFX.Flash(block.Position, playerColor, 3, 0.25)
-							SpellFX.Burst(block.Position, playerColor, 20, 16, 0.4)
+							splash(block.Position, playerColor, 0.8)
+							SpellFX.Flash(block.Position, playerColor, 2.5, 0.2)
 							sp.State = "Dead"
-							SpellFX.FadeOut(wisp, 0.15)
+							SpellFX.FadeOut(blob, 0.15)
 							continue
 						end
 						sp.Pos += step
-						wisp.CFrame = CFrame.lookAt(sp.Pos, aimPos)
+						blob.CFrame = CFrame.lookAt(sp.Pos, aimPos)
 					end
 				else
 					dissolve(sp)

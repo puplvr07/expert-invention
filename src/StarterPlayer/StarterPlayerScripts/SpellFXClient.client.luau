@@ -187,7 +187,8 @@ local function elementAccent(element: string?, pos: Vector3, normal: Vector3, co
 		ClientFX.Sparks(pos, Color3.fromRGB(255, 180, 60), math.floor(14 * scale), 22)
 		ClientFX.Puff(pos, Color3.fromRGB(70, 50, 40), 4, 1.2 * scale)
 	elseif element == "Water" then
-		-- A light-blue burst of your "water vfx" bubbles
+		-- Droplets fly out and fall, plus your "water vfx" bubbles if you have them
+		ClientFX.Droplets(pos, color, math.floor(20 * scale + 4), 16, scale)
 		local used = ClientFX.EmitModel("water vfx", CFrame.lookAt(pos, pos + n), 0.8 * scale, nil, 10)
 		if not used then
 			ClientFX.Ring(CFrame.lookAt(pos, pos + n), Color3.fromRGB(220, 240, 255), 6 * scale, 0.35)
@@ -220,16 +221,52 @@ end
 -- thrown boulders.
 local function shapeBolt(b: any, element: string?, color: Color3, scale: number)
 	if element == "Water" then
-		-- Water orbs: a glassy ball wrapped in your Water-01 effect
+		-- A glassy blob of water with bubbles churning inside and droplets
+		-- trailing off the back
+		b.Glow.Transparency = 1
+		b.Shell.Transparency = 1
+		b.Ring.Transparency = 1
+		b.Core.Material = Enum.Material.Glass
+		b.Core.Transparency = 0.25
+		b.Core.Size = Vector3.one * 1.1 * scale
+		b.Core.Color = color:Lerp(Color3.new(1, 1, 1), 0.3)
+		local churn = Instance.new("ParticleEmitter")
+		churn.Shape = Enum.ParticleEmitterShape.Sphere
+		churn.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
+		churn.ShapeInOut = Enum.ParticleEmitterShapeInOut.InOut
+		churn.LockedToPart = true
+		churn.Color = ColorSequence.new(Color3.fromRGB(215, 240, 255), Color3.fromRGB(140, 205, 255))
+		churn.LightEmission = 0.5
+		churn.Rate = 14 * scale
+		churn.Lifetime = NumberRange.new(0.4, 0.8)
+		churn.Speed = NumberRange.new(0.6, 1.6)
+		churn.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.1 * scale),
+			NumberSequenceKeypoint.new(0.5, 0.22 * scale),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		churn.Transparency = NumberSequence.new(0.15, 0.8)
+		churn.Parent = b.Core
+		local drops = Instance.new("ParticleEmitter")
+		drops.EmissionDirection = Enum.NormalId.Back
+		drops.Color = ColorSequence.new(Color3.fromRGB(215, 240, 255), Color3.fromRGB(140, 205, 255))
+		drops.LightEmission = 0.35
+		drops.Rate = 22 * scale
+		drops.Lifetime = NumberRange.new(0.45, 0.8)
+		drops.Speed = NumberRange.new(2, 4.5)
+		drops.SpreadAngle = Vector2.new(14, 14)
+		drops.Acceleration = Vector3.new(0, -30, 0)
+		drops.Drag = 1.5
+		drops.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.22 * scale),
+			NumberSequenceKeypoint.new(0.7, 0.12 * scale),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		drops.Transparency = NumberSequence.new(0.1, 1)
+		drops.Parent = b.Core
+		-- Your "water vfx" bubbles ride along on top, if you have the model
 		local template = ClientFX.SpellModel("water vfx")
 		if template then
-			b.Glow.Transparency = 1
-			b.Shell.Transparency = 1
-			b.Ring.Transparency = 1
-			b.Core.Material = Enum.Material.Glass
-			b.Core.Transparency = 0.3
-			b.Core.Size = Vector3.one * 1.1 * scale
-			b.Core.Color = color:Lerp(Color3.new(1, 1, 1), 0.3)
 			for _, e in ipairs(template:GetDescendants()) do
 				if e:IsA("ParticleEmitter") then
 					local copy = e:Clone()
@@ -247,9 +284,9 @@ local function shapeBolt(b: any, element: string?, color: Color3, scale: number)
 					copy.Parent = b.Core
 				end
 			end
-			if b.Emitters[1] then
-				b.Emitters[1].Rate = 0
-			end
+		end
+		if b.Emitters[1] then
+			b.Emitters[1].Rate = 0
 		end
 		return
 	end

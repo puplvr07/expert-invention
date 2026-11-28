@@ -156,6 +156,29 @@ function ClientFX.Sparks(pos: Vector3, color: Color3, count: number, speed: numb
 	e:Emit(count)
 end
 
+-- Glassy droplets of water that fly out and fall, for splashes.
+function ClientFX.Droplets(pos: Vector3, color: Color3, count: number, speed: number?, scale: number?)
+	scale = scale or 1
+	local a = anchor(CFrame.new(pos), 2)
+	local pal = ClientFX.Palette(color)
+	local e = emitter(a, {
+		Color = ColorSequence.new(pal.Core, color),
+		LightEmission = 0.4,
+		Lifetime = NumberRange.new(0.5, 0.9),
+		Speed = NumberRange.new((speed or 16) * 0.5, speed or 16),
+		SpreadAngle = Vector2.new(65, 65),
+		Acceleration = Vector3.new(0, -55, 0),
+		Drag = 1.2,
+		Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.3 * scale),
+			NumberSequenceKeypoint.new(0.6, 0.18 * scale),
+			NumberSequenceKeypoint.new(1, 0),
+		}),
+		Transparency = NumberSequence.new(0.1, 1),
+	})
+	e:Emit(count)
+end
+
 -- Soft colored puff.
 function ClientFX.Puff(pos: Vector3, color: Color3, count: number, size: number?)
 	local a = anchor(CFrame.new(pos), 2)
