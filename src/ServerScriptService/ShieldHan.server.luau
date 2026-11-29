@@ -25,7 +25,7 @@ local MANA_COST = 15 -- to raise
 local MANA_PER_SECOND = 6 -- while held; grows the longer it's held, so
 -- timing it (a parry) beats hiding behind it
 local DRAIN_GROWTH = 0.6 -- extra drain per second held
-local MAX_HEALTH = 150
+local SHIELD_HEALTH_PER_MAX_MANA = 0.2 -- shield capacity scales to one-fifth of the player's mana pool
 local MAX_DURATION = 8
 local COOLDOWN = 1.5
 local BREAK_COOLDOWN = 6
@@ -71,6 +71,8 @@ local function lower(player: Player, broken: boolean?)
 	end
 	if s.Character.Parent then
 		s.Character:SetAttribute("ShieldUp", nil)
+		s.Character:SetAttribute("ShieldHealth", nil)
+		s.Character:SetAttribute("ShieldMaxHealth", nil)
 		if broken then
 			ShieldService.FXEvent:FireAllClients("ShieldBreak", s.Character)
 		end
@@ -126,7 +128,12 @@ local function raise(player: Player, aimAt: Vector3?)
 	session.AnimToken = StaffAnim.Play(character, StaffAnim.CastMove(character, "Shield"), aimAt)
 	character:SetAttribute("ShieldUp", workspace:GetServerTimeNow())
 
-	ShieldService.Register(model, player, MAX_HEALTH, function()
+	local maxMana = player:GetAttribute("MaxMana")
+	if typeof(maxMana) ~= "number" or maxMana <= 0 then
+		maxMana = 500
+	end
+	local shieldCapacity = math.max(1, math.floor(maxMana * SHIELD_HEALTH_PER_MAX_MANA + 0.5))
+	ShieldService.Register(model, player, shieldCapacity, function()
 		lower(player, true)
 	end)
 

@@ -103,8 +103,8 @@ function ShieldFX.new(color: Color3): Shield
 			local p1 = Vector2.new(math.cos(a1), math.sin(a1)) * r * 0.96
 			local mid = (p0 + p1) / 2
 			local d = p1 - p0
-			-- Thin, faint glowing seams between cells
-			piece(Vector3.new(d.Magnitude + 0.02, 0.025, 0.02), CFrame.new(mid.X, mid.Y, 0) * CFrame.Angles(0, 0, math.atan2(d.Y, d.X)), pal.Core, 0.45)
+			-- Thicker glowing seams keep each hexagon readable at a distance.
+			piece(Vector3.new(d.Magnitude + 0.03, 0.055, 0.035), CFrame.new(mid.X, mid.Y, 0) * CFrame.Angles(0, 0, math.atan2(d.Y, d.X)), pal.Core, 0.32)
 		end
 		-- Fill: a hexagon of shimmering force field (three overlapping
 		-- rectangles). ForceField material is see-through and animated.
@@ -162,10 +162,10 @@ function ShieldFX.new(color: Color3): Shield
 end
 
 -- Ripple: cells near `position` flash, strongest at the impact.
-function ShieldFX.Hit(shield: Shield, position: Vector3, maxCells: number?)
-	-- Light only the `maxCells` hexagons nearest the impact (3 for a bolt,
-	-- 6-8 for a beam), brightest at the center.
-	maxCells = maxCells or 3
+function ShieldFX.Hit(shield: Shield, position: Vector3, maxCells: number?, impactRadius: number?)
+	-- Scale the ripple to the hit footprint, with three cells as a visible floor.
+	maxCells = math.max(3, maxCells or 3)
+	impactRadius = math.max(0, impactRadius or 0.7)
 	local ranked = {}
 	for _, cell in ipairs(shield.Cells) do
 		table.insert(ranked, { Cell = cell, D = (cell.Root.Position - position).Magnitude })
@@ -173,9 +173,27 @@ function ShieldFX.Hit(shield: Shield, position: Vector3, maxCells: number?)
 	table.sort(ranked, function(a, b)
 		return a.D < b.D
 	end)
-	for i = 1, math.min(maxCells, #ranked) do
-		local cell, d = ranked[i].Cell, ranked[i].D
-		local f = 1 - (i - 1) / (maxCells + 1) * 0.5
+	local affected = {}
+	for _, entry in ipairs(ranked) do
+		if entry.D <= impactRadius + 0.3 and #affected < maxCells then
+			table.insert(affected, entry)
+		end
+	end
+	local minimumCells = math.min(3, #ranked)
+	for _, entry in ipairs(ranked) do
+		if #affected >= minimumCells then break end
+		local alreadyAdded = false
+		for _, selected in ipairs(affected) do
+			if selected.Cell == entry.Cell then
+				alreadyAdded = true
+				break
+			end
+		end
+		if not alreadyAdded then table.insert(affected, entry) end
+	end
+	for i, entry in ipairs(affected) do
+		local cell, d = entry.Cell, entry.D
+		local f = 1 - (i - 1) / (#affected + 1) * 0.35
 		if f > cell.Flash then
 			cell.Delay = d * 0.035 -- the ripple spreads outward
 		end

@@ -25,12 +25,14 @@ local fxEvent = ShieldService.FXEvent
 local fxFolder = SpellFX.GetFolder()
 
 local CHANNEL_TIME = 2.4 -- seconds the beam holds
+local WINDUP_TIME = 0.5 -- visible staff draw-back before the beam starts
 local TICK = 0.12 -- seconds between damage ticks
 local BEAM_RANGE = 90
 local CIRCLE_SIZE = 4.5
 local CIRCLE_FORWARD_OFFSET = 2.5
 local TICK_DAMAGE = 3 -- per tick, so a held target eats ~25 per second
 local SHIELD_CELLS = 1
+local SHIELD_POSTURE_DAMAGE = 8 -- lightning stresses a raised guard more than ordinary bolts
 local MANA_COST = 45
 local COOLDOWN = 12
 
@@ -90,30 +92,40 @@ local function handle(player, actionOrAim, updatedAim)
 	SpellRegistry.Note(player, "Storm")
 	local channel = { Aim = aimAt, Character = char }
 	activeChannels[player] = channel
+	Combat.SetCastSlow(char, "StormChannel", true)
 
 	local color = Elements.ForSpell(player, "Storm")
-	local animToken = StaffAnim.Play(char, StaffAnim.CastMove(char, "Channel"), aimAt)
 	local circleToken = StaffAnim.SetCircle(char, "Beam", CIRCLE_SIZE, "Lightning", CIRCLE_FORWARD_OFFSET)
 	SpellFX.StaffGlow(char, 5, 0.6)
+	local animToken = StaffAnim.Play(char, StaffAnim.CastMove(char, "StormWindup"), aimAt)
+	task.wait(WINDUP_TIME)
+	if not char.Parent or not rootPart.Parent or humanoid.Health <= 0 then
+		activeChannels[player] = nil
+		Combat.SetCastSlow(char, "StormChannel", false)
+		StaffAnim.ClearCircle(char, circleToken, 0.25)
+		StaffAnim.Stop(char, animToken)
+		return
+	end
+	-- StormWindup automatically transitions into the held channel pose here.
 
 	local origin = StaffAnim.GetCirclePoint(char) or Staff.GetCastPosition(char)
 	local dir = rootPart.CFrame.LookVector
-	if typeof(aimAt) == "Vector3" and aimAt == aimAt then
-		local d = aimAt - origin
+	if typeof(channel.Aim) == "Vector3" and channel.Aim == channel.Aim then
+		local d = channel.Aim - origin
 		if d.Magnitude > 2 then
 			dir = d.Unit
 		end
 	end
-	if aimAt then
-		StaffAnim.SetAim(char, aimAt)
+	if channel.Aim then
+		StaffAnim.SetAim(char, channel.Aim)
 	end
 
 	-- Repeating thunderbolt crackle while the storm channels.
 	local hum = Instance.new("Sound")
 	hum.Name = "StormLightningCrackle"
-	hum.SoundId = "rbxassetid://112601622500056" -- Creator Store: thunderbolt
-	hum.Volume = 0.38
-	hum.PlaybackSpeed = 1.08
+	hum.SoundId = "rbxassetid://9116279358" -- Creator Store: sharp electrical crackle and hiss
+	hum.Volume = 0.42
+	hum.PlaybackSpeed = 0.92
 	hum.Looped = true
 	hum.RollOffMode = Enum.RollOffMode.InverseTapered
 	hum.RollOffMinDistance = 40
@@ -143,7 +155,7 @@ local function handle(player, actionOrAim, updatedAim)
 		local result = workspace:Spherecast(origin, 1.4, dir * BEAM_RANGE, rayParams(caster, char))
 		local endPos = result and result.Position or (origin + dir * BEAM_RANGE)
 		if result then
-			if not ShieldService.Hit(result.Instance, TICK_DAMAGE, result.Position, SHIELD_CELLS) then
+			if not ShieldService.Hit(result.Instance, SHIELD_POSTURE_DAMAGE, result.Position, SHIELD_CELLS, 1.4) then
 				local model = result.Instance:FindFirstAncestorOfClass("Model")
 				local victimHum = model and model:FindFirstChildOfClass("Humanoid")
 				if victimHum and victimHum.Health > 0 then
@@ -156,6 +168,7 @@ local function handle(player, actionOrAim, updatedAim)
 
 	fxEvent:FireAllClients("StormBeamEnd", char)
 	activeChannels[player] = nil
+	Combat.SetCastSlow(char, "StormChannel", false)
 	if not isPlayer then lastCast[player] = nil end
 	hum:Stop()
 	Debris:AddItem(hum, 2)

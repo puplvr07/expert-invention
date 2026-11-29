@@ -69,6 +69,7 @@ local function rootOf(character: Model): BasePart?
 end
 
 local WATER_COLOR = Color3.fromRGB(70, 150, 210)
+local SHIELD_POSTURE_MULTIPLIER = 1.6
 
 -- Is this hit water? (terrain water, or a part that's meant to be water)
 local function isWater(hit: RaycastResult): boolean
@@ -132,6 +133,7 @@ local function stop(caster, quiet: boolean?)
 	end
 	sessions[caster] = nil
 	s.Active = false
+	Combat.SetCastSlow(s.Character, "Telekinesis", false)
 	if s.Character.Parent then
 		s.Character:SetAttribute("PerfectFrom", nil)
 		s.Character:SetAttribute("PerfectUntil", nil)
@@ -168,6 +170,7 @@ local function start(caster, character: Model, aimAt: Vector3?)
 		Color = colorOf(caster),
 	}
 	sessions[caster] = s
+	Combat.SetCastSlow(character, "Telekinesis", true)
 	s.AnimToken = StaffAnim.Play(character, StaffAnim.CastMove(character, "TKHold"), aimAt)
 	fxEvent:FireAllClients("TKStart", character, s.Color)
 
@@ -245,6 +248,15 @@ local function release(caster, character: Model, aimAt: Vector3?)
 	local speed = ROCK_SPEED * (perfect and PERFECT_SPEED or 1)
 	local damage = ROCK_DAMAGE * (perfect and PERFECT_DAMAGE or 1)
 
+	local token = StaffAnim.Play(character, StaffAnim.CastMove(character, "TKThrow"), aimAt)
+	-- Pull the staff across the body before sweeping it forward; let that
+	-- wind-back read before the rocks are released.
+	task.wait(0.4)
+	if not character.Parent or not root.Parent then
+		Combat.SetCastSlow(character, "Telekinesis", false)
+		StaffAnim.Stop(character, token)
+		return
+	end
 	local now = workspace:GetServerTimeNow()
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
@@ -252,11 +264,36 @@ local function release(caster, character: Model, aimAt: Vector3?)
 	params.IgnoreWater = true
 
 	local launches = {}
-	for _, rock in ipairs(s.Rocks) do
+	local flatAim = Vector3.new(aimAt.X - root.Position.X, 0, aimAt.Z - root.Position.Z)
+	flatAim = flatAim.Magnitude > 0.5 and flatAim.Unit or root.CFrame.LookVector
+	local right = flatAim:Cross(Vector3.yAxis)
+	right = right.Magnitude > 0.01 and right.Unit or root.CFrame.RightVector
+	local rockCount = #s.Rocks
+	-- Start at the cursor and add the fan outward as more rocks are charged.
+	-- This keeps a quick release aimed at the actual target instead of an edge.
+	local fanHalfWidth = rockCount > 1 and 14 * ((rockCount - 1) / (MAX_ROCKS - 1)) or 0
+	local acrossOffsets = table.create(rockCount)
+	if rockCount > 0 then
+		acrossOffsets[1] = 0
+		local remaining = rockCount - 1
+		local pairCount = math.floor(remaining / 2)
+		local outerStep = pairCount + (remaining % 2)
+		for pair = 1, pairCount do
+			local across = pair / outerStep
+			acrossOffsets[#acrossOffsets + 1] = -across
+			acrossOffsets[#acrossOffsets + 1] = across
+		end
+		if remaining % 2 == 1 then
+			acrossOffsets[#acrossOffsets + 1] = pairCount % 2 == 0 and 1 or -1
+		end
+	end
+	for rockNumber, rock in ipairs(s.Rocks) do
 		local pos = TKShape.Pos(root.Position, rock.Index, now, rock.Ground, rock.Born)
-		-- A little spread so they arrive as a hail, not one point
-		local spread = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 2.5
-		local dir = ((aimAt + spread) - pos)
+		-- The first rock targets the cursor; later rocks fill a symmetric,
+		-- center-out horizontal fan.
+		local across = acrossOffsets[rockNumber] or 0
+		local spreadAim = aimAt + right * across * fanHalfWidth
+		local dir = spreadAim - pos
 		dir = dir.Magnitude > 0.5 and dir.Unit or root.CFrame.LookVector
 		table.insert(flying, {
 			Id = rock.Id,
@@ -274,8 +311,8 @@ local function release(caster, character: Model, aimAt: Vector3?)
 		table.insert(launches, { rock.Id, pos, dir })
 	end
 	fxEvent:FireAllClients("TKLaunch", character, launches, speed, now, s.Color)
-	local token = StaffAnim.Play(character, StaffAnim.CastMove(character, "TKThrow"), aimAt)
 	task.delay(0.9, function()
+		Combat.SetCastSlow(character, "Telekinesis", false)
 		StaffAnim.Stop(character, token)
 	end)
 end
@@ -294,7 +331,7 @@ RunService.Heartbeat:Connect(function(dt)
 			local result = workspace:Spherecast(r.Pos, r.Radius, step, r.Params)
 			if result then
 				local kind, model = "World", nil
-				if ShieldService.Hit(result.Instance, r.Damage, result.Position, 3) then
+				if ShieldService.Hit(result.Instance, r.Damage * SHIELD_POSTURE_MULTIPLIER, result.Position, 3, r.Radius) then
 					kind = "Shield"
 				else
 					local m = result.Instance:FindFirstAncestorOfClass("Model")

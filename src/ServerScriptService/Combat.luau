@@ -28,6 +28,8 @@ local HEAD_BONUS = 1.3
 local KNOCKOFF_DAMAGE = 8 -- hits this big knock a rider off the broom
 local WET_TIME = 5
 local BURN_STATUS_TIME = 4
+local CAST_SLOW_MULTIPLIER = 0.58
+local castSlowStates = setmetatable({}, { __mode = "k" })
 
 local fxEvent = ReplicatedStorage:FindFirstChild("SpellFXEv")
 if not fxEvent then
@@ -117,6 +119,61 @@ function Combat.Stun(character: Model, duration: number)
 			hum.WalkSpeed = character:GetAttribute("StunSpeed") or 16
 		end
 	end)
+end
+
+-- Applies a keyed, composable movement slow while a spell is charging/channeling.
+-- The original speed is restored when the final charge window ends, while
+-- respecting concurrent stuns, clashes, and ice slow.
+function Combat.SetCastSlow(character: Model?, reason: string, enabled: boolean)
+	if not character then return end
+	local hum = character:FindFirstChildOfClass("Humanoid")
+	if not hum then return end
+	local state = castSlowStates[character]
+	if enabled then
+		if not state then
+			local baseSpeed = hum.WalkSpeed
+			if Combat.IsStunned(character) then
+				baseSpeed = character:GetAttribute("StunSpeed") or baseSpeed
+			elseif character:GetAttribute("InClash") then
+				baseSpeed = character:GetAttribute("ClashWalkSpeed") or baseSpeed
+			elseif (character:GetAttribute("IceSlowUntil") or 0) > now() then
+				baseSpeed = character:GetAttribute("IceSlowBaseSpeed") or baseSpeed
+			end
+			state = { BaseSpeed = baseSpeed, Reasons = {} }
+			castSlowStates[character] = state
+		end
+		state.Reasons[reason] = true
+		if not Combat.IsStunned(character) and not character:GetAttribute("InClash") then
+			local multiplier = CAST_SLOW_MULTIPLIER
+			if (character:GetAttribute("IceSlowUntil") or 0) > now() then
+				local iceBase = character:GetAttribute("IceSlowBaseSpeed")
+				if typeof(iceBase) == "number" and iceBase > 0 then
+					multiplier *= math.clamp(hum.WalkSpeed / iceBase, 0.1, 1)
+				end
+			end
+			hum.WalkSpeed = state.BaseSpeed * multiplier
+		end
+		return
+	end
+	if not state then return end
+	state.Reasons[reason] = nil
+	if next(state.Reasons) then return end
+	castSlowStates[character] = nil
+	if Combat.IsStunned(character) then
+		character:SetAttribute("StunSpeed", state.BaseSpeed)
+	elseif character:GetAttribute("InClash") then
+		character:SetAttribute("ClashWalkSpeed", state.BaseSpeed)
+	elseif (character:GetAttribute("IceSlowUntil") or 0) > now() then
+		local iceBase = character:GetAttribute("IceSlowBaseSpeed")
+		local multiplier = 0.72
+		if typeof(iceBase) == "number" and iceBase > 0 then
+			multiplier = math.clamp(hum.WalkSpeed / iceBase, 0.1, 1)
+		end
+		character:SetAttribute("IceSlowBaseSpeed", state.BaseSpeed)
+		hum.WalkSpeed = state.BaseSpeed * multiplier
+	else
+		hum.WalkSpeed = state.BaseSpeed
+	end
 end
 
 function Combat.SetIFrames(character: Model, duration: number)

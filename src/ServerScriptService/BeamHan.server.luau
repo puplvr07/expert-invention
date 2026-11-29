@@ -36,7 +36,7 @@ local fxFolder = SpellFX.GetFolder()
 local ZOLTRAAK_MANA = 20
 local ZOLTRAAK_DAMAGE = 25
 local ZOLTRAAK_COOLDOWN = 1.2
-local ZOLTRAAK_FIRE_AT = 0.3 -- matches the kick in the Zoltraak animation
+local ZOLTRAAK_FIRE_AT = 0.42 -- let the staff draw back before the thrust lands
 local ZOLTRAAK_RANGE = 250
 local ZOLTRAAK_CIRCLE = 6
 -- Combo: Zoltraak fired through your open barrage circles
@@ -109,7 +109,7 @@ local function fireLine(caster, character: Model, origin: Vector3, dir: Vector3,
 	if result then
 		if ShieldService.HitTendril(result.Instance, result.Position) then
 			kind = "World" -- it blasts a chunk off a blood tendril
-		elseif ShieldService.Hit(result.Instance, damage, result.Position, shieldCells) then
+		elseif ShieldService.Hit(result.Instance, damage, result.Position, shieldCells, radius) then
 			kind = "Shield"
 		else
 			local model = result.Instance:FindFirstAncestorOfClass("Model")
@@ -184,6 +184,7 @@ local function stopVolley(caster)
 	end
 	volleys[caster] = nil
 	v.Active = false
+	Combat.SetCastSlow(v.Character, "BeamVolley", false)
 	if v.Character.Parent then
 		v.Character:SetAttribute("BeamVolley", nil)
 	end
@@ -226,6 +227,7 @@ local function startVolley(caster, character: Model, root: BasePart, aimAt: Vect
 		Start = os.clock(),
 	}
 	volleys[caster] = v
+	Combat.SetCastSlow(character, "BeamVolley", true)
 	-- Lets other casters (the clone) see a volley they could clash with
 	character:SetAttribute("BeamVolley", true)
 	SpellRegistry.Note(caster, "Beam")

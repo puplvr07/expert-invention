@@ -139,6 +139,9 @@ end
 -- then left...). It follows slopes and stops at walls and cliffs.
 local ICE = { Mana = 30, Cooldown = 4, Range = 45, Step = 3.4, Speed = 60, HitRadius = 5, Damage = 14,
 	FinalDamage = 12, FinalRadius = 9, Launch = 34, TurnPerStep = math.rad(38) }
+local ICE_WINDUP = 0.62
+local ICE_SHIELD_POSTURE_DAMAGE = 32
+local BLOOD_SHIELD_POSTURE_DAMAGE = 24
 local iceAims: { [Player]: Vector3 } = {}
 
 local function groundParams(ignore: { Instance }): RaycastParams
@@ -198,13 +201,23 @@ local function iceSpears(player: Player, character: Model, root: BasePart, aim: 
 	local tChest = target and chestOf(target)
 	iceAims[player] = tChest and tChest.Position or aim
 	local token = StaffAnim.Play(character, StaffAnim.CastMove(character, "GroundSlam"), iceAims[player])
-	task.wait(0.38) -- the ice erupts where the staff strikes the ground
+	task.wait(ICE_WINDUP) -- let the staff draw back before the ice erupts
 	if not character.Parent or not root.Parent then
 		iceAims[player] = nil
 		return
 	end
 
 	local params = groundParams({ character })
+	local shieldParams = RaycastParams.new()
+	shieldParams.FilterType = Enum.RaycastFilterType.Include
+	local blockingShields = {}
+	local ownShield = ShieldService.GetOwnShield(player)
+	for _, shieldModel in ipairs(ShieldService.Folder:GetChildren()) do
+		if shieldModel ~= ownShield then
+			table.insert(blockingShields, shieldModel)
+		end
+	end
+	shieldParams.FilterDescendantsInstances = blockingShields
 	local start = iceAims[player] - root.Position
 	local dir = Vector3.new(start.X, 0, start.Z)
 	dir = dir.Magnitude > 0.5 and dir.Unit or Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z).Unit
@@ -222,6 +235,10 @@ local function iceSpears(player: Player, character: Model, root: BasePart, aim: 
 		local aimNow = iceAims[player] or aim
 		dir = turnToward(dir, Vector3.new(aimNow.X - prev.X, 0, aimNow.Z - prev.Z), ICE.TurnPerStep)
 		local p = prev + dir * ICE.Step
+		local shieldImpact = workspace:Spherecast(prev + Vector3.new(0, 2, 0), 0.8, p - prev, shieldParams)
+		if shieldImpact and ShieldService.Hit(shieldImpact.Instance, ICE_SHIELD_POSTURE_DAMAGE, shieldImpact.Position, 5, 0.8) then
+			break
+		end
 		-- A wall stops it; so does a drop
 		if workspace:Raycast(prev + Vector3.new(0, 2.5, 0), p - prev, params) then
 			break
@@ -281,6 +298,7 @@ local function cutStart(player: Player, character: Model, aim: Vector3?)
 	end
 	local token = StaffAnim.Play(character, StaffAnim.CastMove(character, "Channel"), aim)
 	cuts[player] = { Start = os.clock(), Token = token }
+	Combat.SetCastSlow(character, "CuttingCharge", true)
 	-- Lets the caster's client draw how far the cut will reach
 	character:SetAttribute("CutFocus", workspace:GetServerTimeNow())
 	task.delay(CUT.MaxHold, function()
@@ -288,6 +306,7 @@ local function cutStart(player: Player, character: Model, aim: Vector3?)
 		if c and c.Token == token then
 			cuts[player] = nil
 			character:SetAttribute("CutFocus", nil)
+			Combat.SetCastSlow(character, "CuttingCharge", false)
 			StaffAnim.Stop(character, token)
 		end
 	end)
@@ -396,6 +415,7 @@ local function cutRelease(player: Player, character: Model, root: BasePart, aim:
 	end
 	cuts[player] = nil
 	character:SetAttribute("CutFocus", nil)
+	Combat.SetCastSlow(character, "CuttingCharge", false)
 	local range = cutRange(os.clock() - c.Start)
 	if not Combat.SpendMana(player, CUT.Mana + range * CUT.ManaPerStud, true) then
 		StaffAnim.Stop(character, c.Token)
@@ -436,7 +456,7 @@ local function cutRelease(player: Player, character: Model, root: BasePart, aim:
 			-- It cuts straight through barriers, scarring them on the way
 			if not cutShields[shield] then
 				cutShields[shield] = true
-				ShieldService.Hit(p, CUT.ShieldDamage, onLine, 6)
+				ShieldService.Hit(p, CUT.ShieldDamage, onLine, 6, CUT.Width * 0.5)
 			end
 		else
 			local m = p:FindFirstAncestorOfClass("Model")
@@ -506,6 +526,7 @@ local function petalStart(player: Player, character: Model, aim: Vector3)
 	end
 	local c = { Start = os.clock(), Token = StaffAnim.Play(character, StaffAnim.CastMove(character, "StaffSpin"), aim) }
 	petalCharges[player] = c
+	Combat.SetCastSlow(character, "PetalCharge", true)
 	fxEvent:FireAllClients("PetalCharge", character, Elements.ForSpell(player, "SteelPetals"), workspace:GetServerTimeNow(), PETAL_CHARGE.MaxTime)
 	-- Charging costs mana over time
 	task.spawn(function()
@@ -530,6 +551,7 @@ local function petalRelease(player: Player, character: Model, root: BasePart, ai
 		return
 	end
 	petalCharges[player] = nil
+	Combat.SetCastSlow(character, "PetalCharge", false)
 	fxEvent:FireAllClients("PetalChargeEnd", character)
 	local held = os.clock() - c.Start
 	if held < PETAL_CHARGE.TapTime then
@@ -581,7 +603,7 @@ local function petalRelease(player: Player, character: Model, root: BasePart, ai
 			if shield then
 				if not cutShields[shield] then
 					cutShields[shield] = true
-					ShieldService.Hit(p, damage, center, 6)
+					ShieldService.Hit(p, damage, center, 6, radius)
 				end
 			else
 				local m = p:FindFirstAncestorOfClass("Model")
@@ -766,6 +788,18 @@ local function runStrike(player: Player, s: any, character: Model, root: BasePar
 		local len = (tip - base).Magnitude
 		box.Size = Vector3.new(2.4, 2.4, math.max(1, len))
 		box.CFrame = len > 0.1 and CFrame.lookAt(base:Lerp(tip, 0.5), tip) or CFrame.new(base)
+		local overlaps = workspace:GetPartBoundsInBox(box.CFrame, box.Size)
+		local shieldBlocked = false
+		for _, part in ipairs(overlaps) do
+			if ShieldService.GetShield(part) and ShieldService.OwnerOf(part) ~= player then
+				ShieldService.Hit(part, BLOOD_SHIELD_POSTURE_DAMAGE, part.Position, 4, 1.2)
+				fxEvent:FireAllClients("TendrilCut", character, part.Position)
+				strike.Severed = true
+				shieldBlocked = true
+				break
+			end
+		end
+		if shieldBlocked then break end
 		if now - lastSync > 0.08 then
 			lastSync = now
 			fxEvent:FireAllClients("TendrilReach", character, strike.Progress)
@@ -940,6 +974,10 @@ end)
 
 Players.PlayerRemoving:Connect(function(player)
 	bloodStop(player)
+	if player.Character then
+		Combat.SetCastSlow(player.Character, "CuttingCharge", false)
+		Combat.SetCastSlow(player.Character, "PetalCharge", false)
+	end
 	cuts[player] = nil
 	petalCharges[player] = nil
 	readyAt[player] = nil

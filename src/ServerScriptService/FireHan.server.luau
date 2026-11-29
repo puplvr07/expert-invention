@@ -208,6 +208,7 @@ local function cancelCharge(player)
 		return
 	end
 	activeCharges[player] = nil
+	Combat.SetCastSlow(charge.Character, "FireballCharge", false)
 	StaffAnim.ClearCircle(charge.Character, charge.CircleToken)
 	StaffAnim.Stop(charge.Character, charge.AnimToken)
 end
@@ -397,7 +398,7 @@ local function resolveHit(bolt: Bolt, result: RaycastResult)
 		return
 	end
 	-- Someone's shield soaks it up
-	if ShieldService.Hit(hit, bolt.Damage, pos, 3) then
+	if ShieldService.Hit(hit, bolt.Damage, pos, 3, HIT_RADIUS * bolt.Scale) then
 		fxEvent:FireAllClients("BoltHit", bolt.Id, pos, result.Normal, bolt.Color, bolt.Scale, "Shield")
 		return
 	end
@@ -499,6 +500,7 @@ local function startCharge(player, character: Model, aimAt: Vector3?)
 		CircleToken = StaffAnim.SetCircle(character, "Fire", CIRCLE_SIZE),
 	}
 	activeCharges[player] = charge
+	Combat.SetCastSlow(character, "FireballCharge", true)
 	SpellFX.StaffGlow(character, 4, CHARGE_TIME)
 
 	task.delay(MAX_CHARGE_TIME, function()
@@ -523,6 +525,7 @@ local function launch(player, character: Model, rootPart: BasePart, targetPositi
 		held = MIN_CHARGE
 	end
 	activeCharges[player] = nil
+	Combat.SetCastSlow(character, "FireballCharge", false)
 	local color = charge.Color
 	-- A little slack for network jitter on both ends of the window
 	local perfect = held >= PERFECT_START - 0.04 and held <= PERFECT_END + 0.04
@@ -580,6 +583,7 @@ local function stopBarrage(player)
 	end
 	barrages[player] = nil
 	b.Active = false
+	Combat.SetCastSlow(b.Character, "FireBarrage", false)
 	StaffAnim.Stop(b.Character, b.AnimToken)
 	-- Zoltraak fired right after still passes through the fading circles
 	local character = b.Character
@@ -620,6 +624,7 @@ local function startBarrage(player, character: Model, root: BasePart, aimAt: Vec
 		Start = os.clock(),
 	}
 	barrages[player] = b
+	Combat.SetCastSlow(character, "FireBarrage", true)
 	SpellRegistry.Note(player, "Barrage")
 	-- Zoltraak cast through open barrage circles gets amplified (BeamHan)
 	character:SetAttribute("BarrageCircles", true)

@@ -280,7 +280,7 @@ SKILLS.Lightning = {
 			local endPos = result and result.Position or origin + dir * 160
 			local kind, model = "World", nil
 			if result then
-				if ShieldService.Hit(result.Instance, 6, result.Position, 6) then
+				if ShieldService.Hit(result.Instance, 6, result.Position, 6, 0.6) then
 					kind = "Shield"
 				else
 					local m = result.Instance:FindFirstAncestorOfClass("Model")

@@ -123,8 +123,8 @@ local function makeBlob(color: Color3): BasePart
 	churn.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
 	churn.ShapeInOut = Enum.ParticleEmitterShapeInOut.InAndOut
 	churn.LockedToPart = true
-	churn.Color = ColorSequence.new(palette.Core, color)
-	churn.LightEmission = 0.5
+	churn.Color = ColorSequence.new(color)
+	churn.LightEmission = 0.25
 	churn.LightInfluence = 0
 	churn.Rate = 14
 	churn.Lifetime = NumberRange.new(0.4, 0.8)
@@ -140,19 +140,19 @@ local function makeBlob(color: Color3): BasePart
 	-- Droplets shed off the back, arcing down like a real wake
 	local drops = Instance.new("ParticleEmitter")
 	drops.Name = "Droplets"
-	drops.Color = ColorSequence.new(palette.Core, color)
-	drops.LightEmission = 0.35
+	drops.Color = ColorSequence.new(color)
+	drops.LightEmission = 0.2
 	drops.LightInfluence = 0
-	drops.EmissionDirection = Enum.NormalId.Back
-	drops.Rate = 24
+	drops.EmissionDirection = Enum.NormalId.Bottom
+	drops.Rate = 12
 	drops.Lifetime = NumberRange.new(0.45, 0.8)
-	drops.Speed = NumberRange.new(2, 4.5)
-	drops.SpreadAngle = Vector2.new(14, 14)
-	drops.Acceleration = Vector3.new(0, -30, 0)
+	drops.Speed = NumberRange.new(0.6, 1.8)
+	drops.SpreadAngle = Vector2.new(18, 18)
+	drops.Acceleration = Vector3.new(0, -18, 0)
 	drops.Drag = 1.5
 	drops.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.22),
-		NumberSequenceKeypoint.new(0.7, 0.12),
+		NumberSequenceKeypoint.new(0, 0.12),
+		NumberSequenceKeypoint.new(0.7, 0.07),
 		NumberSequenceKeypoint.new(1, 0),
 	})
 	drops.Transparency = NumberSequence.new(0.1, 1)
@@ -161,19 +161,20 @@ local function makeBlob(color: Color3): BasePart
 	-- Fine mist hanging in the blob's wake
 	local mist = Instance.new("ParticleEmitter")
 	mist.Name = "Mist"
-	mist.Texture = "rbxasset://textures/particles/smoke_main.dds"
-	mist.Color = ColorSequence.new(palette.Core, color)
-	mist.LightEmission = 0.25
+	mist.Texture = "rbxasset://textures/particles/bubble_main.dds"
+	mist.Color = ColorSequence.new(color)
+	mist.LightEmission = 0.12
 	mist.LightInfluence = 0.2
-	mist.EmissionDirection = Enum.NormalId.Back
-	mist.Rate = 7
-	mist.Lifetime = NumberRange.new(0.6, 1.1)
-	mist.Speed = NumberRange.new(0.5, 1.5)
-	mist.SpreadAngle = Vector2.new(25, 25)
+	mist.EmissionDirection = Enum.NormalId.Bottom
+	mist.Rate = 3
+	mist.Lifetime = NumberRange.new(0.6, 1)
+	mist.Speed = NumberRange.new(0.2, 0.7)
+	mist.SpreadAngle = Vector2.new(18, 18)
+	mist.Acceleration = Vector3.new(0, -4, 0)
 	mist.Drag = 2
 	mist.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.5),
-		NumberSequenceKeypoint.new(1, 1.4),
+		NumberSequenceKeypoint.new(0, 0.16),
+		NumberSequenceKeypoint.new(1, 0.42),
 	})
 	mist.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0.55),
@@ -193,7 +194,7 @@ local function makeBlob(color: Color3): BasePart
 	trail.Lifetime = 0.3
 	trail.FaceCamera = true
 	trail.LightEmission = 0.45
-	trail.Color = ColorSequence.new(palette.Core, color)
+	trail.Color = ColorSequence.new(color)
 	trail.Transparency = NumberSequence.new(0.4, 1)
 	trail.WidthScale = NumberSequence.new(1, 0)
 	trail.Parent = shell
@@ -207,15 +208,20 @@ local function makeBlob(color: Color3): BasePart
 			if e:IsA("ParticleEmitter") then
 				local copy = e:Clone()
 				copy.Enabled = true
-				-- Match the caster's magic color instead of a fixed light blue
-				copy.Color = ColorSequence.new(palette.Core, color)
-				copy.Rate = math.max(copy.Rate, 12)
-				copy.LightEmission = 0.45
-				copy.Lifetime = NumberRange.new(0.5, 0.9) -- a short bubbly trail behind it
+				-- Keep every supplied water particle the same color and make it
+				-- fall beneath the spirit instead of streaming sideways behind it.
+				copy.Color = ColorSequence.new(color)
+				copy.EmissionDirection = Enum.NormalId.Bottom
+				copy.Acceleration = Vector3.new(0, -7, 0)
+				copy.Speed = NumberRange.new(0.25, 1.2)
+				copy.SpreadAngle = Vector2.new(18, 18)
+				copy.Rate = math.clamp(copy.Rate, 2, 6)
+				copy.LightEmission = 0.2
+				copy.Lifetime = NumberRange.new(0.35, 0.65) -- brief, small bubbles around the orb
 				copy.Size = NumberSequence.new((function()
 					local kps = {}
 					for _, kp in ipairs(e.Size.Keypoints) do
-						table.insert(kps, NumberSequenceKeypoint.new(kp.Time, kp.Value * 0.45, kp.Envelope * 0.45))
+						table.insert(kps, NumberSequenceKeypoint.new(kp.Time, kp.Value * 0.18, kp.Envelope * 0.18))
 					end
 					return kps
 				end)())
@@ -589,7 +595,7 @@ local function handle(player, aimAt)
 						-- Someone else's shield in the way?
 						local block = workspace:Raycast(sp.Pos, step * 1.5, shieldParams)
 						if block and ShieldService.OwnerOf(block.Instance) ~= player
-							and ShieldService.Hit(block.Instance, DAMAGE_PER_HIT, block.Position, 3) then
+							and ShieldService.Hit(block.Instance, DAMAGE_PER_HIT, block.Position, 3, 0.8) then
 							local humSound = blob:FindFirstChild("HumSound")
 							if humSound and humSound:IsA("Sound") then
 								humSound:Stop()

@@ -35,6 +35,13 @@ local shields: { [Model]: Shield } = {}
 
 function ShieldService.Register(model: Model, player: any, health: number, onBreak: () -> (), kind: string?)
 	shields[model] = { Model = model, Player = player, Health = health, OnBreak = onBreak, Raised = os.clock(), Kind = kind or "Hex" }
+	model:SetAttribute("ShieldMaxHealth", health)
+	model:SetAttribute("ShieldHealth", health)
+	local character = typeof(player) == "Instance" and player:IsA("Player") and player.Character
+	if character then
+		character:SetAttribute("ShieldMaxHealth", health)
+		character:SetAttribute("ShieldHealth", health)
+	end
 	model.Destroying:Once(function()
 		shields[model] = nil
 	end)
@@ -131,14 +138,19 @@ end
 
 -- Damages a shield. Returns true if `part` was a shield (so the hit is absorbed).
 -- `cells` is how many hexagons light up (3 for bolts, 6-8 for beams).
-function ShieldService.Hit(part: Instance?, damage: number, position: Vector3, cells: number?): boolean
+function ShieldService.Hit(part: Instance?, damage: number, position: Vector3, cells: number?, impactRadius: number?): boolean
 	local model = ShieldService.GetShield(part)
 	if not model then
 		return false
 	end
 	local s = shields[model]
 	s.Health -= damage
-	spellFxEvent:FireAllClients("ShieldHit", s.Player.Character, position, damage, cells or 3, s.Kind)
+	model:SetAttribute("ShieldHealth", math.max(0, s.Health))
+	local character = typeof(s.Player) == "Instance" and s.Player:IsA("Player") and s.Player.Character
+	if character then character:SetAttribute("ShieldHealth", math.max(0, s.Health)) end
+	local radius = typeof(impactRadius) == "number" and math.max(0, impactRadius)
+		or math.clamp(math.sqrt(math.max(damage, 1)) * 0.14, 0.45, 2.5)
+	spellFxEvent:FireAllClients("ShieldHit", s.Player.Character, position, damage, cells or 3, s.Kind, radius)
 	if s.Health <= 0 then
 		shields[model] = nil
 		if s.OnBreak then

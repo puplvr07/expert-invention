@@ -7,6 +7,11 @@ local CollectionService = game:GetService("CollectionService")
 local TweenService = game:GetService("TweenService")
 
 local MageData = require(script.Parent:WaitForChild("MageData"))
+-- updateMage reads this per-archetype value; inherit the common default so
+-- idle mages never compare their home distance against nil.
+for _, config in pairs(MageData.Types) do
+	config.WanderRadius = config.WanderRadius or MageData.Common.WanderRadius
+end
 local MapLayout = require(script.Parent:WaitForChild("MapLayout"))
 local WorldBuilder = require(script.Parent:WaitForChild("WorldBuilder"))
 local SpellRegistry = require(script.Parent:WaitForChild("SpellRegistry"))
@@ -28,6 +33,7 @@ local spawnMage
 local thinkAccum = 0
 local billboardAccum = 0
 local replenishAccum = 0
+local CLOSE_AGGRO_RANGE = 24
 local groundParams = RaycastParams.new()
 groundParams.FilterType = Enum.RaycastFilterType.Exclude
 groundParams.RespectCanCollide = true
@@ -102,8 +108,17 @@ end
 
 local function rayIgnore(mage: Model): { Instance }
 	local list = { mage }
-	for _, folder in ipairs({ workspace:FindFirstChild("MagicFX"), workspace:FindFirstChild("LocalMagicFX"), ShieldService.Folder }) do
+	for _, name in ipairs({ "MagicFX", "LocalMagicFX" }) do
+		local folder = workspace:FindFirstChild(name)
 		if folder then table.insert(list, folder) end
+	end
+	if ShieldService.Folder then table.insert(list, ShieldService.Folder) end
+	-- Another roaming mage standing between this mage and a player must not
+	-- make that player appear invisible.
+	for _, otherMage in ipairs(CollectionService:GetTagged("ElementalMage")) do
+		if otherMage ~= mage and otherMage:IsA("Model") then
+			table.insert(list, otherMage)
+		end
 	end
 	return list
 end
@@ -116,8 +131,25 @@ local function visible(mage: Model, target: Model, origin: Vector3, targetPos: V
 	-- not make every player appear hidden from a mage.
 	params.RespectCanCollide = true
 	params.IgnoreWater = true
-	local hit = workspace:Raycast(origin, targetPos - origin, params)
-	return not hit or hit.Instance:IsDescendantOf(target)
+	local samples = { targetPos }
+	for _, partName in ipairs({ "UpperTorso", "Torso", "Head", "HumanoidRootPart" }) do
+		local part = target:FindFirstChild(partName)
+		if part and part:IsA("BasePart") then
+			local sample = part.Position
+			if partName == "Head" then sample += Vector3.new(0, 0.35, 0) end
+			table.insert(samples, sample)
+		end
+	end
+	for _, sample in ipairs(samples) do
+		local delta = sample - origin
+		if delta.Magnitude > 0.05 then
+			local hit = workspace:Raycast(origin, delta, params)
+			if not hit or hit.Instance:IsDescendantOf(target) then
+				return true
+			end
+		end
+	end
+	return false
 end
 
 local function groundSpawn(home: Vector3, config): Vector3?
@@ -528,6 +560,12 @@ local function nearestVisibleTarget(mage, entries)
 	end
 	table.sort(candidates, function(a, b) return a.Distance < b.Distance end)
 	for _, item in ipairs(candidates) do
+		-- At close range, proximity itself should reliably start combat; a
+		-- single prop, another character, or an awkward ray endpoint must not
+		-- leave a mage idle beside the player.
+		if item.Distance <= CLOSE_AGGRO_RANGE then
+			return item.Entry, item.Distance
+		end
 		local chest = mage.Root.Position + Vector3.new(0, 1.5, 0)
 		local targetPos = item.Entry.Root.Position + Vector3.new(0, 1.5, 0)
 		if visible(mage.Model, item.Entry.Model, chest, targetPos) then
@@ -557,9 +595,12 @@ local function updateMage(mage, dt: number, now: number, entries)
 	for _, entry in ipairs(entries) do
 		if (entry.Root.Position - mage.Root.Position).Magnitude <= MageData.SimulationRadius then nearby = true; break end
 	end
-	local targetEntry, dist
-	if nearby then targetEntry, dist = nearestVisibleTarget(mage, entries) end
-	if targetEntry and homeDist <= mage.Config.Leash and (Vector3.new(targetEntry.Root.Position.X - mage.Home.X, 0, targetEntry.Root.Position.Z - mage.Home.Z)).Magnitude <= mage.Config.Leash * 1.35 then
+	local targetEntry
+	if nearby then targetEntry = nearestVisibleTarget(mage, entries) end
+	if targetEntry and homeDist <= mage.Config.Leash then
+		-- Derive distance locally from the live roots. Never rely on a second
+		-- return value from target selection for range comparisons.
+		local dist = (targetEntry.Root.Position - mage.Root.Position).Magnitude
 		if mage.Target ~= targetEntry.Model then
 			mage.Target = targetEntry.Model
 			mage.AlertUntil = now + MageData.Common.AlertTime
@@ -573,10 +614,13 @@ local function updateMage(mage, dt: number, now: number, entries)
 			if mage.State == "Combat" then
 				local dir = flat.Unit
 				local side = dir:Cross(Vector3.yAxis)
-				local offset = dist > mage.Config.PreferredRange + 6 and -dir * 8
-					or (dist < mage.Config.PreferredRange - 6 and dir * 7)
-					or side * math.sin(now * 1.8 + mage.Root.Position.X) * 7
-				move(mage, targetEntry.Root.Position + offset, now)
+				local preferredRange = mage.Config.PreferredRange or 48
+				-- Hold a ranged standoff point behind the target relative to the
+				-- mage. The old close-range offset pointed through the target,
+				-- making mages charge directly at the player.
+				local strafe = side * math.sin(now * 1.35 + mage.Root.Position.X) * 5
+				local standoff = targetEntry.Root.Position - dir * preferredRange + strafe
+				move(mage, standoff, now)
 			end
 		end
 		if mage.State == "Combat" and not mage.Busy then
@@ -601,7 +645,7 @@ local function updateMage(mage, dt: number, now: number, entries)
 		end
 	else
 		mage.Target = nil
-		if homeDist > mage.Config.WanderRadius then
+		if homeDist > (mage.Config.WanderRadius or MageData.Common.WanderRadius) then
 			mage.State = "Return"
 			mage.Model:SetAttribute("MageState", "Return")
 			move(mage, mage.Home, now)

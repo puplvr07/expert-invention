@@ -41,6 +41,8 @@ type Pose = {
 	ride: number?, -- 0..1, sitting/leaning pose
 	reach: number?, -- 0..1+, left hand lets go and reaches toward StaffAim
 	open: number?, -- 0..1, both hands let go and spread wide (the staff floats on its own)
+	bodyPitch: number?, -- forward/back torso lean during larger casting motions
+	bodyRoll: number?, -- side-to-side torso lean during sweeps
 }
 type Key = { t: number, ease: string?, pose: Pose }
 type Move = {
@@ -127,6 +129,24 @@ local TK_THROW: Pose = {
 	aim = 1,
 	kick = 0.25,
 }
+local TK_WIND_BACK: Pose = variant(TK_HOLD, {
+	staff = CFrame.new(-1.05, 0.3, -0.85) * LEVEL,
+	lGrip = nil,
+	kick = -0.16,
+	bodyPitch = -0.12,
+	bodyRoll = -0.2,
+})
+local TK_SWEEP: Pose = variant(TK_THROW, {
+	-- Drive the staff forward and outward so the right-hand IK fully extends
+	-- with it instead of the swipe being only a body/staff rotation.
+	staff = CFrame.new(1.6, 0.55, -1.45) * LEVEL,
+	lGrip = nil,
+	reach = 0,
+	kick = 0.32,
+	bodyPitch = 0.16,
+	bodyRoll = 0.24,
+})
+local TK_THROW_START: Pose = variant(TK_HOLD, { lGrip = nil })
 
 -- Ground slam (ice wave, golem): lift the staff high in both hands, then
 -- drive its foot down into the ground in front
@@ -251,7 +271,19 @@ local MOVES: { [string]: Move } = {
 		},
 	},
 
-	-- Tap R: quick thrust, the Zoltraak fires at 0.3s with a hard recoil.
+	StormWindup = {
+		length = 0.5,
+		after = "Channel",
+		face = "side",
+		shake = { { 0.35, 0.5, 0.16 } },
+		keys = {
+			{ t = 0, pose = HOLD },
+			{ t = 0.22, ease = "out", pose = SIDE_READY },
+			{ t = 0.5, ease = "inout", pose = SIDE_PUSH },
+		},
+	},
+
+	-- Tap R: quick thrust, the Zoltraak fires after a readable draw-back.
 	Zoltraak = {
 		length = 1.1,
 		face = "side",
@@ -259,8 +291,8 @@ local MOVES: { [string]: Move } = {
 		keys = {
 			{ t = 0, pose = HOLD },
 			{ t = 0.15, ease = "out", pose = SIDE_READY },
-			{ t = 0.28, ease = "inout", pose = SIDE_PUSH },
-			{ t = 0.36, ease = "out", pose = variant(SIDE_KICK, { kick = 0.4 }) },
+			{ t = 0.38, ease = "inout", pose = SIDE_PUSH },
+			{ t = 0.46, ease = "out", pose = variant(SIDE_KICK, { kick = 0.4 }) },
 			{ t = 0.7, ease = "inout", pose = SIDE },
 			{ t = 1.1, ease = "inout", pose = HOLD },
 		},
@@ -297,7 +329,6 @@ local MOVES: { [string]: Move } = {
 	-- Telekinesis: staff raised in the right hand, left hand reaching out
 	-- to hold the rocks; then a hard throwing push.
 	TKHold = {
-		face = "front",
 		tremble = 0.02,
 		keys = {
 			{ t = 0, pose = HOLD },
@@ -306,12 +337,12 @@ local MOVES: { [string]: Move } = {
 	},
 	TKThrow = {
 		length = 0.9,
-		face = "front",
-		shake = { { 0.05, 0.35, 0.45 } },
+		shake = { { 0.34, 0.58, 0.45 } },
 		keys = {
-			{ t = 0, pose = TK_HOLD },
-			{ t = 0.1, ease = "out", pose = TK_THROW },
-			{ t = 0.45, pose = TK_THROW },
+			{ t = 0, pose = TK_THROW_START },
+			{ t = 0.1, ease = "out", pose = TK_WIND_BACK },
+			{ t = 0.4, ease = "inout", pose = TK_SWEEP },
+			{ t = 0.58, pose = TK_SWEEP },
 			{ t = 0.9, ease = "inout", pose = HOLD },
 		},
 	},
@@ -337,12 +368,12 @@ local MOVES: { [string]: Move } = {
 	GroundSlam = {
 		length = 1.2,
 		face = "front",
-		shake = { { 0.38, 0.6, 0.6 } },
+		shake = { { 0.6, 0.82, 0.6 } },
 		keys = {
 			{ t = 0, pose = HOLD },
-			{ t = 0.26, ease = "out", pose = STAFF_LIFT },
-			{ t = 0.4, ease = "in", pose = STAFF_PLANT },
-			{ t = 0.75, pose = STAFF_PLANT },
+			{ t = 0.4, ease = "out", pose = STAFF_LIFT },
+			{ t = 0.62, ease = "in", pose = STAFF_PLANT },
+			{ t = 0.82, pose = STAFF_PLANT },
 			{ t = 1.2, ease = "inout", pose = HOLD },
 		},
 	},
@@ -402,14 +433,14 @@ local MOVES: { [string]: Move } = {
 		},
 	},
 	FlyGroundSlam = {
-		length = 1.0,
+		length = 1.2,
 		after = "Fly",
-		shake = { { 0.35, 0.55, 0.4 } },
+		shake = { { 0.6, 0.82, 0.4 } },
 		keys = {
 			{ t = 0, pose = RIDE },
-			{ t = 0.25, ease = "out", pose = RIDE_CAST },
-			{ t = 0.38, ease = "out", pose = RIDE_PUSH },
-			{ t = 1.0, ease = "inout", pose = RIDE },
+			{ t = 0.4, ease = "out", pose = RIDE_CAST },
+			{ t = 0.62, ease = "out", pose = RIDE_PUSH },
+			{ t = 1.2, ease = "inout", pose = RIDE },
 		},
 	},
 	FlyTKHold = {
@@ -464,11 +495,11 @@ local MOVES: { [string]: Move } = {
 	FlyZoltraak = {
 		length = 1.0,
 		after = "Fly",
-		shake = { { 0.3, 0.5, 0.5 } },
+		shake = { { 0.42, 0.62, 0.5 } },
 		keys = {
 			{ t = 0, pose = RIDE },
 			{ t = 0.18, ease = "out", pose = RIDE_CAST },
-			{ t = 0.3, ease = "out", pose = RIDE_PUSH },
+			{ t = 0.42, ease = "out", pose = RIDE_PUSH },
 			{ t = 0.6, pose = RIDE_CAST },
 			{ t = 1.0, ease = "inout", pose = RIDE },
 		},
@@ -480,6 +511,16 @@ local MOVES: { [string]: Move } = {
 		keys = {
 			{ t = 0, pose = RIDE },
 			{ t = 0.2, ease = "out", pose = RIDE_PUSH },
+		},
+	},
+	FlyStormWindup = {
+		length = 0.5,
+		after = "FlyChannel",
+		shake = { { 0.35, 0.5, 0.12 } },
+		keys = {
+			{ t = 0, pose = RIDE },
+			{ t = 0.22, ease = "out", pose = RIDE_CAST },
+			{ t = 0.5, ease = "inout", pose = RIDE_PUSH },
 		},
 	},
 	FlySummon = {
@@ -525,6 +566,8 @@ type Sampled = {
 	ride: number,
 	reach: number,
 	open: number,
+	bodyPitch: number,
+	bodyRoll: number,
 }
 
 local function flatten(p: Pose): Sampled
@@ -538,6 +581,8 @@ local function flatten(p: Pose): Sampled
 		ride = p.ride or 0,
 		reach = p.reach or 0,
 		open = p.open or 0,
+		bodyPitch = p.bodyPitch or 0,
+		bodyRoll = p.bodyRoll or 0,
 	}
 end
 
@@ -557,6 +602,8 @@ local function lerpSampled(a: Sampled, b: Sampled, t: number): Sampled
 		ride = lerpNum(a.ride, b.ride, t),
 		reach = lerpNum(a.reach, b.reach, t),
 		open = lerpNum(a.open or 0, b.open or 0, t),
+		bodyPitch = lerpNum(a.bodyPitch or 0, b.bodyPitch or 0, t),
+		bodyRoll = lerpNum(a.bodyRoll or 0, b.bodyRoll or 0, t),
 	}
 end
 
@@ -1234,8 +1281,8 @@ local function stepCharacter(character: Model, dt: number, now: number, localCha
 	local lookW = state.look
 
 	-- Waist: riding lean plus part of the look turn.
-	local waistGoal = CFrame.Angles(0, yaw * 0.3 * lookW, 0) * CFrame.identity:Lerp(RIDE_LEAN, pose.ride)
-	applyJoint(state, character, now, "Waist", "layer", waistGoal, (alive and (lookW > 0.001 or pose.ride > 0.001)) and 1 or 0)
+	local waistGoal = CFrame.Angles(pose.bodyPitch, yaw * 0.3 * lookW, pose.bodyRoll) * CFrame.identity:Lerp(RIDE_LEAN, pose.ride)
+	applyJoint(state, character, now, "Waist", "layer", waistGoal, (alive and (lookW > 0.001 or pose.ride > 0.001 or math.abs(pose.bodyPitch) > 0.001 or math.abs(pose.bodyRoll) > 0.001)) and 1 or 0)
 	applyJoint(state, character, now, "Neck", "layer", CFrame.Angles(0, yaw * 0.7, 0) * CFrame.Angles(pitch * 0.8, 0, 0), alive and lookW or 0)
 	for name, goal in pairs(RIDE_LEGS) do
 		applyJoint(state, character, now, name, "blend", goal, alive and pose.ride or 0)
