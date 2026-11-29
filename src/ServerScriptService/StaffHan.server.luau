@@ -590,33 +590,60 @@ local function buildCreatorStaff(color: Color3): (Model, BasePart)
 
 	-- The crook: the shaft flows over and curls inward like a shepherd's
 	-- crook, all in this vertical plane, starting as thick as the shaft's
-	-- top so it reads as one continuous piece. The tip rolls into a small
-	-- fiddlehead swirl above the arc.
+	-- top so it reads as one continuous piece. Past the arc the wood rises
+	-- again and the tip curls back over toward the shaft, ending in a small
+	-- fiddlehead swirl that sits farther back, above the shaft.
 	local top = points[#points]
 	local crook = {
 		top,
-		Vector3.new(0, 2.45, -0.1),
-		Vector3.new(0, 2.72, -0.35),
-		Vector3.new(0, 2.85, -0.7),
-		Vector3.new(0, 2.8, -1.05),
-		Vector3.new(0, 2.6, -1.35),
-		Vector3.new(0, 2.32, -1.52),
-		Vector3.new(0, 2.08, -1.5),
-		Vector3.new(0, 1.98, -1.32),
-		Vector3.new(0, 2.0, -1.12),
-		Vector3.new(0, 2.12, -1.02),
-		Vector3.new(0, 2.24, -0.97),
-		Vector3.new(0, 2.3, -0.88),
-		Vector3.new(0, 2.26, -0.79),
-		Vector3.new(0, 2.17, -0.78),
-		Vector3.new(0, 2.12, -0.85),
-		Vector3.new(0, 2.13, -0.92),
+		Vector3.new(0, 2.4, -0.08),
+		Vector3.new(0, 2.62, -0.28),
+		Vector3.new(0, 2.72, -0.55),
+		Vector3.new(0, 2.68, -0.85),
+		Vector3.new(0, 2.5, -1.15),
+		Vector3.new(0, 2.28, -1.38),
+		Vector3.new(0, 2.05, -1.5),
+		Vector3.new(0, 1.95, -1.55),
+		Vector3.new(0, 1.98, -1.45),
+		Vector3.new(0, 2.12, -1.35),
+		Vector3.new(0, 2.3, -1.28),
+		Vector3.new(0, 2.5, -1.25),
+		Vector3.new(0, 2.68, -1.22),
+		Vector3.new(0, 2.82, -1.12),
+		Vector3.new(0, 2.88, -0.95),
+		Vector3.new(0, 2.85, -0.8),
+		Vector3.new(0, 2.72, -0.72),
+		Vector3.new(0, 2.62, -0.78),
+		Vector3.new(0, 2.6, -0.88),
+		Vector3.new(0, 2.68, -0.94),
+		Vector3.new(0, 2.74, -0.9),
+		Vector3.new(0, 2.72, -0.84),
 	}
 	for i = 1, #crook - 1 do
 		local t = i / #crook
-		local d = 0.24 - t * 0.19
+		local d = 0.24 - t * 0.18
 		segment(crook[i], crook[i + 1], d, (i % 2 == 0) and WOOD_DARK or WOOD)
 	end
+
+	-- Two more vine-style swirls: one at the top bend curling back over the
+	-- shaft, one hanging off the low arc
+	curl(crook[4], {
+		Vector3.new(0, 2.82, -0.4),
+		Vector3.new(0, 2.9, -0.22),
+		Vector3.new(0, 2.92, -0.08),
+		Vector3.new(0, 2.88, 0.02),
+		Vector3.new(0, 2.8, 0.02),
+		Vector3.new(0, 2.76, -0.06),
+	}, 0.13, 0.05)
+	curl(crook[7], {
+		Vector3.new(0, 2.35, -1.3),
+		Vector3.new(0, 2.22, -1.42),
+		Vector3.new(0, 2.18, -1.52),
+		Vector3.new(0, 2.24, -1.56),
+		Vector3.new(0, 2.32, -1.5),
+		Vector3.new(0, 2.34, -1.42),
+		Vector3.new(0, 2.3, -1.38),
+	}, 0.12, 0.05)
 
 	-- A curl under the arc, filling the space between shaft and lantern
 	curl(points[7], {
@@ -640,7 +667,7 @@ local function buildCreatorStaff(color: Color3): (Model, BasePart)
 
 	-- The hook: a small iron ring on the UNDERSIDE of the lowest arc, with
 	-- the lantern's weight directly beneath it.
-	local hook = Vector3.new(0, 1.94, -1.5)
+	local hook = Vector3.new(0, 1.93, -1.55)
 	local hookRing = newPart()
 	hookRing.Shape = Enum.PartType.Cylinder
 	hookRing.Size = Vector3.new(0.06, 0.14, 0.14)
@@ -692,7 +719,7 @@ local function buildCreatorStaff(color: Color3): (Model, BasePart)
 	-- Tall, angular lantern: ring handle, cap, visible frame with glass
 	-- panes, base, and a glowing core inside. It hangs straight down from
 	-- the chain with plenty of clearance from the shaft.
-	local center = Vector3.new(0, 0.92, -1.5)
+	local center = Vector3.new(0, 0.92, -1.55)
 	local handle = newPart()
 	handle.Shape = Enum.PartType.Cylinder
 	handle.Size = Vector3.new(0.06, 0.18, 0.18)
@@ -822,6 +849,16 @@ local function buildCreatorStaff(color: Color3): (Model, BasePart)
 	end)
 
 	addStaffExtras(model, root, head, color, 6.6, -0.4)
+
+	-- The creator staff's idle sparkles, equip glints and swipe trail burn
+	-- flame-orange instead of the caster's magic color
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("ParticleEmitter") and (d.Name == "Sparkles" or d.Name == "Materialize" or d.Name == "Glints") then
+			d.Color = ColorSequence.new(FLAME_HOT, FLAME)
+		elseif d:IsA("Trail") and d.Name == "SwipeTrail" then
+			d.Color = ColorSequence.new(Color3.new(1, 1, 1), FLAME)
+		end
+	end
 	return model, root
 end
 
@@ -877,15 +914,20 @@ local function buildCustomStaff(template: Model, color: Color3): (Model?, BasePa
 end
 
 local function applyColor(model: Model, color: Color3)
+	local creator = model:GetAttribute("Kind") == "Creator"
 	for _, d in ipairs(model:GetDescendants()) do
 		if d:IsA("BasePart") and (d.Name == "StaffHead" or d.Name == "StaffHalo" or d.Name == "Gem") then
 			d.Color = color
 		elseif d:IsA("PointLight") and d.Name ~= "FlameLight" then
 			d.Color = color
 		elseif d:IsA("Trail") then
-			d.Color = ColorSequence.new(Color3.new(1, 1, 1), color)
+			if not (creator and d.Name == "SwipeTrail") then
+				d.Color = ColorSequence.new(Color3.new(1, 1, 1), color)
+			end
 		elseif d:IsA("ParticleEmitter") then
-			if d.Name == "Materialize" then
+			if creator and (d.Name == "FlameVFX" or d.Name == "Sparkles" or d.Name == "Materialize" or d.Name == "Glints") then
+				-- the creator staff keeps its flame-orange effects
+			elseif d.Name == "Materialize" then
 				d.Color = ColorSequence.new(Color3.new(1, 1, 1), color)
 			elseif d.Name == "FlameVFX" then
 				-- tinted as a group below, so the layers keep their roles
