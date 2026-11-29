@@ -16,6 +16,7 @@ local ShieldFX = require(ReplicatedStorage:WaitForChild("ShieldFX"))
 local ShieldShape = require(ReplicatedStorage:WaitForChild("ShieldShape"))
 local StaffAnim = require(ReplicatedStorage:WaitForChild("StaffAnim"))
 local ClientFX = require(ReplicatedStorage:WaitForChild("ClientFX"))
+local AimAssist = require(ReplicatedStorage:WaitForChild("AimAssist"))
 local UITheme = require(ReplicatedStorage:WaitForChild("UITheme"))
 local Elements = require(ReplicatedStorage:WaitForChild("Elements"))
 local IceShape = require(ReplicatedStorage:WaitForChild("IceShape"))
@@ -951,6 +952,12 @@ local shields: { [Model]: any } = {}
 -- Lightning Storm uses solid neon cylinders instead of Beam ribbons, which
 -- can read as flat translucent decals at the long distances used by this spell.
 local stormBeams: { [Model]: any } = {}
+local STORM_BEAM_DIAMETER = 2.6
+local STORM_CORE_RATIO = 0.43
+local STORM_FORK_RATIO = 0.45
+local STORM_TURN_SMOOTHING = 30
+local STORM_TUBE_POOL_CAP = 80
+local STORM_INTERPOLATION_TIME = 0.12
 
 local function spawnStormImpact(position: Vector3, color: Color3, beamWidth: number)
 	local template = ReplicatedStorage:FindFirstChild("LightningVFX")
@@ -992,53 +999,97 @@ local function spawnStormImpact(position: Vector3, color: Color3, beamWidth: num
 	end
 end
 
-local function stormTube(part: BasePart, from: Vector3, to: Vector3, diameter: number)
+local function stormTube(part: BasePart, from: Vector3, to: Vector3, diameter: number, transparency: number)
 	local delta = to - from
 	local length = delta.Magnitude
 	if length < 0.03 then
 		part.Transparency = 1
 		return
 	end
-	part.Transparency = 0.05
+	part.Transparency = transparency
 	part.Size = Vector3.new(length, diameter, diameter)
 	part.CFrame = CFrame.lookAt((from + to) * 0.5, to) * CFrame.Angles(0, math.pi / 2, 0)
 end
 
-local function newStormTube(parent: Instance, color: Color3, diameter: number): BasePart
+local function newStormTube(parent: Instance, color: Color3, transparency: number): BasePart
 	local part = ClientFX.Part({
 		Name = "StormLightningTube",
 		Shape = Enum.PartType.Cylinder,
 		Material = Enum.Material.Neon,
 		Color = color,
-		Transparency = 0.05,
-		Size = Vector3.new(1, diameter, diameter),
+		Transparency = transparency,
+		Size = Vector3.new(1, 0.05, 0.05),
 	})
 	part.Parent = parent
 	return part
 end
 
-local function solidStormStroke(parent: Instance, points: { Vector3 }, color: Color3, diameter: number)
+local function stormTubeFor(st: any, color: Color3, transparency: number): BasePart?
+	if st.tubeIndex >= STORM_TUBE_POOL_CAP then
+		return nil
+	end
+	st.tubeIndex += 1
+	local part = st.tubes[st.tubeIndex]
+	if not part then
+		part = newStormTube(st.folder, color, transparency)
+		st.tubes[st.tubeIndex] = part
+	else
+		part.Color = color
+		part.Transparency = transparency
+	end
+	return part
+end
+
+local function solidStormStroke(st: any, points: { Vector3 }, color: Color3, diameter: number, envelope: number)
 	local pal = ClientFX.Palette(color)
 	for i = 1, #points - 1 do
 		local a, b = points[i], points[i + 1]
-		-- Irregular thickness keeps the stroke feeling like a volatile bolt,
-		-- rather than a smooth rod. Keep the bright core narrow and opaque.
-		local width = diameter * (0.62 + math.random() * 0.72)
-		local shell = newStormTube(parent, color, width)
-		stormTube(shell, a, b, width)
-		local coreWidth = width * 0.32
-		local core = newStormTube(parent, pal.Core:Lerp(Color3.new(1, 1, 1), 0.6), coreWidth)
-		core.Transparency = 0
-		stormTube(core, a, b, coreWidth)
+		-- Keep the bolt substantial while varying its width just enough to
+		-- retain the irregular, branching lightning silhouette.
+		local width = math.max(0.04, diameter * (0.8 + math.random() * 0.4) * envelope)
+		local glow = stormTubeFor(st, color, 0.72)
+		local shell = stormTubeFor(st, color, 0.04)
+		local core = stormTubeFor(st, pal.Core:Lerp(Color3.new(1, 1, 1), 0.8), 0)
+		if glow and shell and core then
+			stormTube(glow, a, b, width * 1.6, 0.72)
+			stormTube(shell, a, b, width, 0.04)
+			stormTube(core, a, b, width * STORM_CORE_RATIO, 0)
+		end
 	end
 end
 
-RunService.Heartbeat:Connect(function()
+local function hideUnusedStormTubes(st: any)
+	for i = st.tubeIndex + 1, #st.tubes do
+		st.tubes[i].Transparency = 1
+	end
+end
+
+local function stormEnvelope(st: any, now: number): number
+	local function smoothstep(value: number): number
+		local x = math.clamp(value, 0, 1)
+		return x * x * (3 - 2 * x)
+	end
+	return math.min(smoothstep((now - st.startedAt) / 0.15), smoothstep((st.endsAt - now) / 0.2))
+end
+
+local function stormPredictionParams(char: Model): RaycastParams
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = {
+		char,
+		workspace:FindFirstChild("MagicFX"),
+		workspace:FindFirstChild("LocalMagicFX"),
+	}
+	params.IgnoreWater = true
+	return params
+end
+
+RunService.Heartbeat:Connect(function(dt)
 	local now = os.clock()
 	for char, st in pairs(stormBeams) do
 		if now >= st.untilT or not char.Parent then
-			if st.jag then
-				st.jag:Destroy()
+			if st.folder then
+				st.folder:Destroy()
 			end
 			stormBeams[char] = nil
 		end
@@ -1047,22 +1098,34 @@ RunService.Heartbeat:Connect(function()
 		local tip = StaffAnim.GetTip(char)
 		local origin = tip or st.origin
 		st.origin = origin
+		local localCaster = char == localPlayer.Character
+		if localCaster then
+			local aimAt, assistedTarget, cursorRay = AimAssist.GetAim()
+			local desired = aimAt - origin
+			if desired.Magnitude > 0.01 or cursorRay then
+				local targetDir = (not assistedTarget and cursorRay) and cursorRay or desired.Unit
+				local turnAlpha = 1 - math.exp(-STORM_TURN_SMOOTHING * dt)
+				local turnedDir = st.dir:Lerp(targetDir, turnAlpha)
+				st.dir = turnedDir.Magnitude > 0.001 and turnedDir.Unit or targetDir
+				local length = st.range
+				local cast = workspace:Spherecast(origin, 1.4, st.dir * length, st.predictionParams)
+				st.endPos = cast and cast.Position or (origin + st.dir * length)
+			end
+		else
+			local alpha = math.clamp((now - st.tickAt) / STORM_INTERPOLATION_TIME, 0, 1)
+			st.endPos = st.prevEnd:Lerp(st.targetEnd, alpha)
+		end
 		local span = st.endPos - origin
 		if span.Magnitude > 2 then
-			st.dir = span.Unit
-			-- Redraw the entire bolt frequently; no persistent straight shaft is
-			-- left behind when the aim point or staff moves.
+			if not localCaster then
+				st.dir = span.Unit
+			end
+			-- Reuse the per-beam tube pool while refreshing its volatile shape.
 			if now >= st.nextJag then
 				st.nextJag = now + 0.035 + math.random() * 0.02
-				if st.jag then
-					st.jag:Destroy()
-				end
-				st.jag = Instance.new("Folder")
-				st.jag.Name = "StormLightningArcs"
-				st.jag.Parent = ClientFX.Folder()
-				Debris:AddItem(st.jag, 0.11)
+				st.tubeIndex = 0
 				local dist = span.Magnitude
-				local amp = math.clamp(dist * 0.045, 2.5, 5.5)
+				local amp = math.clamp(dist * 0.016 * (STORM_BEAM_DIAMETER / 2.6), 0.65, 1.8)
 				local side = st.dir:Cross(Vector3.yAxis)
 				if side.Magnitude < 0.05 then
 					side = Vector3.xAxis
@@ -1075,7 +1138,8 @@ RunService.Heartbeat:Connect(function()
 					table.insert(pts, origin + span * t + (side * (math.random() - 0.5) * 2 + up * (math.random() - 0.5) * 2) * amp)
 				end
 				table.insert(pts, st.endPos)
-				solidStormStroke(st.jag, pts, st.color, 0.68)
+				local envelope = stormEnvelope(st, now)
+				solidStormStroke(st, pts, st.color, STORM_BEAM_DIAMETER, envelope)
 				-- Numerous forks peel off in sharp, offset arcs.
 				local forkCount = math.random(5, 8)
 				for _ = 1, forkCount do
@@ -1086,9 +1150,13 @@ RunService.Heartbeat:Connect(function()
 					local forkMid = (pts[fi] + forkEnd) / 2
 						+ side * sign * (1 + math.random() * 2.5)
 						+ up * (math.random() - 0.5) * 3
-				solidStormStroke(st.jag, { pts[fi], forkMid, forkEnd }, st.color, 0.38)
+					solidStormStroke(st, { pts[fi], forkMid, forkEnd }, st.color, STORM_BEAM_DIAMETER * STORM_FORK_RATIO, envelope)
 				end
+				hideUnusedStormTubes(st)
 			end
+		else
+			st.tubeIndex = 0
+			hideUnusedStormTubes(st)
 		end
 	end
 end)
@@ -1168,21 +1236,33 @@ spellFxEvent.OnClientEvent:Connect(function(kind, ...)
 		if typeof(char) == "Instance" and typeof(origin) == "Vector3" and typeof(beamDir) == "Vector3" then
 			local previous = stormBeams[char]
 			if previous then
-				if previous.jag then previous.jag:Destroy() end
+				if previous.folder then previous.folder:Destroy() end
 				stormBeams[char] = nil
 			end
 			local range = typeof(beamRange) == "number" and beamRange or 90
 			local initialEnd = origin + beamDir * range
+			local startedAt = os.clock()
+			local folder = Instance.new("Folder")
+			folder.Name = "StormLightningArcs"
+			folder.Parent = ClientFX.Folder()
 			stormBeams[char] = {
 				origin = origin,
 				dir = beamDir,
 				endPos = initialEnd,
+				prevEnd = initialEnd,
+				targetEnd = initialEnd,
+				tickAt = startedAt,
 				color = color,
-				untilT = os.clock() + (typeof(duration) == "number" and duration or 2.4) + 0.15,
+				range = range,
+				startedAt = startedAt,
+				endsAt = startedAt + (typeof(duration) == "number" and duration or 2.4),
+				untilT = startedAt + (typeof(duration) == "number" and duration or 2.4) + 0.15,
 				nextJag = 0,
 				nextImpact = 0,
-				seed = math.random() * 100,
-				jag = nil,
+				folder = folder,
+				tubes = {},
+				tubeIndex = 0,
+				predictionParams = stormPredictionParams(char),
 			}
 			ClientFX.Flash(origin, color, 4, 0.25)
 		end
@@ -1190,10 +1270,17 @@ spellFxEvent.OnClientEvent:Connect(function(kind, ...)
 		local char, origin, endPos, hitSomething = ...
 		local st = typeof(char) == "Instance" and stormBeams[char] or nil
 		if st and typeof(endPos) == "Vector3" then
-			st.endPos = endPos
+			if char ~= localPlayer.Character then
+				st.prevEnd = st.endPos
+				st.targetEnd = endPos
+				st.tickAt = os.clock()
+			end
+			if typeof(origin) == "Vector3" then
+				st.serverOrigin = origin
+			end
 			if hitSomething == true and os.clock() >= st.nextImpact then
 				st.nextImpact = os.clock() + 0.2
-				spawnStormImpact(endPos, st.color, 0.68)
+				spawnStormImpact(endPos, st.color, STORM_BEAM_DIAMETER)
 				ClientFX.Flash(endPos, st.color, 2.2, 0.12)
 			end
 		end
@@ -1201,8 +1288,8 @@ spellFxEvent.OnClientEvent:Connect(function(kind, ...)
 		local char = ...
 		local st = typeof(char) == "Instance" and stormBeams[char] or nil
 		if st then
-			if st.jag then
-				st.jag:Destroy()
+			if st.folder then
+				st.folder:Destroy()
 			end
 			stormBeams[char] = nil
 		end

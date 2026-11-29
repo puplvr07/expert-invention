@@ -106,7 +106,7 @@ end
 
 -- Where spells should aim: lock target, else a target near the cursor,
 -- else the cursor itself. Also returns the target model (if any).
-function AimAssist.GetAim(): (Vector3, Model?)
+function AimAssist.GetAim(): (Vector3, Model?, Vector3?)
 	if locked and alive(locked) then
 		local p = aimPoint(locked)
 		if p then
@@ -133,7 +133,10 @@ function AimAssist.GetAim(): (Vector3, Model?)
 		workspace:FindFirstChild("Shields"),
 	}
 	local result = workspace:Raycast(ray.Origin, ray.Direction * 500, params)
-	return result and result.Position or (ray.Origin + ray.Direction * 300), nil
+	if result then
+		return result.Position, nil, nil
+	end
+	return ray.Origin + ray.Direction * 300, nil, ray.Direction
 end
 
 function AimAssist.GetLocked(): Model?

@@ -27,6 +27,8 @@ local fxFolder = SpellFX.GetFolder()
 local CHANNEL_TIME = 2.4 -- seconds the beam holds
 local TICK = 0.12 -- seconds between damage ticks
 local BEAM_RANGE = 90
+local CIRCLE_SIZE = 4.5
+local CIRCLE_FORWARD_OFFSET = 2.5
 local TICK_DAMAGE = 3 -- per tick, so a held target eats ~25 per second
 local SHIELD_CELLS = 1
 local MANA_COST = 45
@@ -57,6 +59,7 @@ local function handle(player, actionOrAim, updatedAim)
 		local channel = activeChannels[player]
 		if channel and validAim(updatedAim) then
 			channel.Aim = updatedAim
+			StaffAnim.SetAim(channel.Character, updatedAim)
 		end
 		return
 	end
@@ -82,21 +85,24 @@ local function handle(player, actionOrAim, updatedAim)
 	end
 	lastCast[player] = now
 	SpellRegistry.Note(player, "Storm")
-	local channel = { Aim = aimAt }
+	local channel = { Aim = aimAt, Character = char }
 	activeChannels[player] = channel
 
 	local color = Elements.ForSpell(player, "Storm")
 	local animToken = StaffAnim.Play(char, StaffAnim.CastMove(char, "Channel"), aimAt)
-	local circleToken = StaffAnim.SetCircle(char, "Beam", 9, "Lightning")
+	local circleToken = StaffAnim.SetCircle(char, "Beam", CIRCLE_SIZE, "Lightning", CIRCLE_FORWARD_OFFSET)
 	SpellFX.StaffGlow(char, 5, 0.6)
 
-	local origin = StaffAnim.GetCirclePoint(char) or Staff.GetCastPosition(char)
+	local origin = StaffAnim.GetTip(char) or StaffAnim.GetCirclePoint(char) or Staff.GetCastPosition(char)
 	local dir = rootPart.CFrame.LookVector
 	if typeof(aimAt) == "Vector3" and aimAt == aimAt then
 		local d = aimAt - origin
 		if d.Magnitude > 2 then
 			dir = d.Unit
 		end
+	end
+	if aimAt then
+		StaffAnim.SetAim(char, aimAt)
 	end
 
 	-- Repeating thunderbolt crackle while the storm channels.
@@ -117,13 +123,13 @@ local function handle(player, actionOrAim, updatedAim)
 	local startTime = os.clock()
 	while true do
 		task.wait(TICK)
-		if not char.Parent or not rootPart.Parent or humanoid.Health <= 0 then
+		if player.Parent ~= Players or not char.Parent or not rootPart.Parent or humanoid.Health <= 0 then
 			break
 		end
 		if os.clock() - startTime >= CHANNEL_TIME then
 			break
 		end
-		origin = StaffAnim.GetCirclePoint(char) or Staff.GetCastPosition(char)
+		origin = StaffAnim.GetTip(char) or StaffAnim.GetCirclePoint(char) or Staff.GetCastPosition(char)
 		if validAim(channel.Aim) then
 			local toAim = channel.Aim - origin
 			if toAim.Magnitude > 2 then

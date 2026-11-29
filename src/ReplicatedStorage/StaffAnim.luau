@@ -30,6 +30,7 @@ local ATTR_EQUIPPED = "StaffEquipped"
 local ATTR_CIRCLE = "CastCircle"
 local ATTR_CIRCLE_SIZE = "CastCircleSize"
 local ATTR_CIRCLE_START = "CastCircleStart"
+local ATTR_CIRCLE_OFFSET = "CastCircleOffset"
 
 type Pose = {
 	staff: CFrame, -- staff root in root-part space
@@ -674,14 +675,14 @@ local function aimLocalFor(character: Model, root: BasePart, override: Vector3?)
 end
 
 -- Root-space CFrame of the magic circle (facing along its LookVector).
-local function circleLocal(p: Sampled, aimLocal: Vector3?, orb: number): CFrame
+local function circleLocal(p: Sampled, aimLocal: Vector3?, orb: number, circleOffset: number?): CFrame
 	if p.reach > 0.5 then
 		local _, point, dir = handCast(p, aimLocal)
 		return CFrame.lookAt(point, point + dir)
 	end
 	local staffCF = solveStaff(p, aimLocal)
 	-- Angles(pi/2) turns the circle's -Z to face along the staff.
-	return staffCF * CFrame.new(0, orb + StaffAnim.CIRCLE_OFFSET, 0) * CFrame.Angles(math.pi / 2, 0, 0)
+	return staffCF * CFrame.new(0, orb + (circleOffset or StaffAnim.CIRCLE_OFFSET), 0) * CFrame.Angles(math.pi / 2, 0, 0)
 end
 
 -- Server and client: where spells come out, and which way.
@@ -692,7 +693,7 @@ function StaffAnim.GetCirclePoint(character: Model): (Vector3?, Vector3?)
 	end
 	local move, t = currentMove(character, workspace:GetServerTimeNow())
 	local p = sample(move, t)
-	local cf = root.CFrame * circleLocal(p, aimLocalFor(character, root), orbY(character))
+	local cf = root.CFrame * circleLocal(p, aimLocalFor(character, root), orbY(character), character:GetAttribute(ATTR_CIRCLE_OFFSET))
 	return cf.Position, cf.LookVector
 end
 
@@ -767,10 +768,11 @@ end
 -- the hand during hand casts. Returns a token for ClearCircle.
 -- `element` (optional) picks the circle's color; by default it follows the
 -- style (Fire = fire, Beam = lightning, Spirit = water).
-function StaffAnim.SetCircle(character: Model, style: string, diameter: number, element: string?): number
+function StaffAnim.SetCircle(character: Model, style: string, diameter: number, element: string?, forwardOffset: number?): number
 	local now = workspace:GetServerTimeNow()
 	character:SetAttribute("CastElement", element)
 	character:SetAttribute(ATTR_CIRCLE_SIZE, diameter)
+	character:SetAttribute(ATTR_CIRCLE_OFFSET, forwardOffset)
 	character:SetAttribute(ATTR_CIRCLE_START, now)
 	character:SetAttribute(ATTR_CIRCLE, style)
 	return now
@@ -780,6 +782,7 @@ function StaffAnim.ClearCircle(character: Model, token: number?, delay: number?)
 	local function clear()
 		if character.Parent and (not token or character:GetAttribute(ATTR_CIRCLE_START) == token) then
 			character:SetAttribute(ATTR_CIRCLE, nil)
+			character:SetAttribute(ATTR_CIRCLE_OFFSET, nil)
 		end
 	end
 	if delay then
@@ -1285,7 +1288,7 @@ local function stepCharacter(character: Model, dt: number, now: number, localCha
 		elseif state.circle.Color ~= color then
 			CastCircleFX.SetColor(state.circle, color)
 		end
-		local cf = root.CFrame * circleLocal(pose, aimLocal, orbY(character))
+		local cf = root.CFrame * circleLocal(pose, aimLocal, orbY(character), character:GetAttribute(ATTR_CIRCLE_OFFSET))
 		local progress = (now - (character:GetAttribute(ATTR_CIRCLE_START) or now)) / 0.8
 		local size = character:GetAttribute(ATTR_CIRCLE_SIZE) or 4
 		CastCircleFX.Update(state.circle, cf, (alive and style) or nil, progress, size, now, dt)
