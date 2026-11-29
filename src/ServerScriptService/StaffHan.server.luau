@@ -485,14 +485,16 @@ local function buildWoodenStaff(color: Color3): (Model, BasePart)
 	return model, root
 end
 
--- Creator staff: a gnarled wooden shepherd's-crook staff, about 5 studs
--- tall. The shaft flows into an open crook that curls inward in a vertical
--- plane, its lowest arc reaching out past the shaft with clear space
--- beneath; the tip rolls into a small fiddlehead swirl, and two more wood
--- curls branch off the shaft. An iron hook on the arc's underside carries
--- an angular lantern on a short chain; it hangs straight down and swings on
--- that hook. Inside burns an orange flame (Fire Vfx model), and spells come
--- out of the lantern (StaffHead).
+-- Creator staff: a hand-crafted gnarled wizard's staff. The shaft and crook
+-- are made of thin wooden strands twisted around each other like rope, with
+-- grooves and irregular bends. A cream cloth grip with an iron band wraps
+-- the lower shaft, a vine with leaves and tiny flowers spirals up the wood,
+-- moss and mushrooms grow on it, and root tendrils replace a clean-cut foot.
+-- The crook ends in a blunt knobbed tip with a twine lashing; an iron hook
+-- under the crook's arc carries an angular lantern on a short chain. Two
+-- feathers and a bead charm hang from the crook. Inside the lantern burns
+-- an orange flame (Fire Vfx) with sparkles around it, and spells come out of
+-- the lantern (StaffHead).
 local function buildCreatorStaff(color: Color3): (Model, BasePart)
 	local model = Instance.new("Model")
 	model.Name = "Staff"
@@ -506,9 +508,16 @@ local function buildCreatorStaff(color: Color3): (Model, BasePart)
 
 	local WOOD = Color3.fromRGB(96, 66, 40)
 	local WOOD_DARK = Color3.fromRGB(63, 42, 25)
-	local LEATHER = Color3.fromRGB(58, 38, 22)
+	local CLOTH = Color3.fromRGB(226, 214, 190)
+	local TWINE = Color3.fromRGB(150, 118, 82)
 	local IRON = Color3.fromRGB(58, 60, 66)
 	local PANE = Color3.fromRGB(210, 225, 235)
+	local LEAF = Color3.fromRGB(88, 122, 62)
+	local MOSS = Color3.fromRGB(74, 96, 52)
+	local FLOWER = Color3.fromRGB(235, 232, 225)
+	local SHROOM = Color3.fromRGB(146, 92, 68)
+	local FEATHER = Color3.fromRGB(228, 222, 210)
+	local BEAD = Color3.fromRGB(196, 146, 64)
 	local FLAME = Color3.fromRGB(255, 150, 50)
 	local FLAME_HOT = Color3.fromRGB(255, 200, 110)
 
@@ -524,7 +533,6 @@ local function buildCreatorStaff(color: Color3): (Model, BasePart)
 		part.Parent = model
 		return part
 	end
-	-- One continuous piece of wood: every cylinder is welded tip-to-tip.
 	local function segment(p0: Vector3, p1: Vector3, d: number, c: Color3)
 		local p = newPart()
 		p.Shape = Enum.PartType.Cylinder
@@ -537,62 +545,114 @@ local function buildCreatorStaff(color: Color3): (Model, BasePart)
 		end
 		return add(p, CFrame.fromMatrix((p0 + p1) / 2, x, y.Unit), c, Enum.Material.Wood)
 	end
-	-- A curl branching off the main wood: starts thick (so it reads as the
-	-- same branch splitting) and tapers into a swirl.
-	local function curl(from: Vector3, pts: { Vector3 }, d0: number, d1: number)
+	-- Perpendicular frames along a polyline, for wrapping strands around it
+	local function pathFrames(pts)
+		local frames = {}
+		for i, p in ipairs(pts) do
+			local t
+			if i == 1 then
+				t = (pts[2] - pts[1]).Unit
+			elseif i == #pts then
+				t = (pts[i] - pts[i - 1]).Unit
+			else
+				t = ((pts[i + 1] - pts[i]).Unit + (pts[i] - pts[i - 1]).Unit).Unit
+			end
+			local u = Vector3.yAxis:Cross(t)
+			if u.Magnitude < 1e-3 then
+				u = Vector3.xAxis:Cross(t)
+			end
+			u = u.Unit
+			frames[i] = { p = p, u = u, v = t:Cross(u).Unit }
+		end
+		return frames
+	end
+	-- A wooden limb made of thin strands twisted around the path: rope-like
+	-- ridges and grooves instead of a smooth tube. d0 -> d1 tapers it.
+	local function twistedLimb(pts, d0, d1, strands, twist)
+		local frames = pathFrames(pts)
+		local n = #frames
+		for s = 1, strands do
+			local base = (s - 1) * (math.pi * 2 / strands)
+			local prev
+			for i, f in ipairs(frames) do
+				local t = (i - 1) / (n - 1)
+				local d = d0 + (d1 - d0) * t
+				local ang = base + t * twist + math.noise(t * 3.1, s * 7.3) * 0.22
+				local p = f.p + (f.u * math.cos(ang) + f.v * math.sin(ang)) * d * 0.16
+				if prev then
+					segment(prev, p, d * 0.58, ((i + s) % 2 == 0) and WOOD_DARK or WOOD)
+				end
+				prev = p
+			end
+		end
+	end
+	-- A thin side branch: starts thick so it reads as the wood splitting,
+	-- tapers into a swirl, ends in small broken twigs
+	local function curl(from, pts, d0, d1)
 		segment(from, pts[1], d0, WOOD)
 		local n = #pts
 		for i = 1, n - 1 do
 			local t = (i + 1) / n
 			segment(pts[i], pts[i + 1], d0 + (d1 - d0) * t, (i % 2 == 0) and WOOD_DARK or WOOD)
 		end
+		-- Broken twig ends: two short jagged stubs past the tip
+		local tipDir = (pts[n] - pts[n - 1]).Unit
+		local side = Vector3.yAxis:Cross(tipDir).Unit
+		segment(pts[n], pts[n] + (tipDir * 0.5 + side * 0.4).Unit * 0.14, d1 * 0.8, WOOD_DARK)
+		segment(pts[n], pts[n] + (tipDir * 0.3 - side * 0.6 + Vector3.yAxis * 0.4).Unit * 0.11, d1 * 0.6, WOOD_DARK)
+	end
+	local function blob(pos: Vector3, size: Vector3, c: Color3, material: Enum.Material)
+		local p = newPart()
+		p.Size = size
+		local mesh = Instance.new("SpecialMesh")
+		mesh.MeshType = Enum.MeshType.Sphere
+		mesh.Parent = p
+		return add(p, CFrame.new(pos), c, material)
 	end
 
-	-- Crooked shaft, uneven thickness, tapered uneven foot. Y runs along the
-	-- staff; the crook curls forward (-Z) in this same vertical plane.
+	-- The shaft: thicker at the base, narrower toward the crook, grown bends
 	local points = {}
 	for i = 0, 10 do
 		local t = i / 10
 		local y = -2.9 + t * 5
-		local bend = Vector3.new(math.sin(t * 5.2) * 0.07, 0, math.cos(t * 4.1) * 0.05)
+		local bend = Vector3.new(math.sin(t * 5.2) * 0.07, 0, math.cos(t * 4.1) * 0.06)
 		table.insert(points, Vector3.new(0, y, 0) + bend)
 	end
-	for i = 1, #points - 1 do
-		local t = i / #points
-		local d = 0.34 - t * 0.09 + ((i % 2 == 0) and 0.02 or 0)
-		segment(points[i], points[i + 1], d, (i % 3 == 0) and WOOD_DARK or WOOD)
-	end
-	-- Uneven foot: a thicker, slightly angled butt piece with a knobby end
-	segment(points[1], points[1] + Vector3.new(0.04, -0.18, 0.03), 0.38, WOOD_DARK)
-	local foot = newPart()
-	foot.Size = Vector3.new(0.3, 0.28, 0.3)
-	local footMesh = Instance.new("SpecialMesh")
-	footMesh.MeshType = Enum.MeshType.Sphere
-	footMesh.Parent = foot
-	add(foot, CFrame.new(points[1] + Vector3.new(0.06, -0.26, 0.05)), WOOD_DARK, Enum.Material.Wood)
+	twistedLimb(points, 0.42, 0.26, 3, math.pi * 4.4)
 
-	-- Oval knot hole in the upper third: a dark oval inset on the shaft
+	-- Subtle carved swirls in the bark: thin darker rings around the shaft
+	for _, y in ipairs({ -2.0, -1.72, 0.55 }) do
+		local p = newPart()
+		p.Shape = Enum.PartType.Cylinder
+		p.Size = Vector3.new(0.05, 0.46, 0.46)
+		add(p, CFrame.new(0, y, 0) * CFrame.Angles(0.06, 0, math.pi / 2), WOOD_DARK, Enum.Material.Wood)
+	end
+
+	-- Oval knot hole in the upper third
 	local hole = newPart()
 	hole.Size = Vector3.new(0.1, 0.18, 0.14)
 	local holeMesh = Instance.new("SpecialMesh")
 	holeMesh.MeshType = Enum.MeshType.Sphere
 	holeMesh.Scale = Vector3.new(0.5, 1, 0.7)
 	holeMesh.Parent = hole
-	add(hole, CFrame.new(points[8] + Vector3.new(-0.14, 0.05, 0.02)) * CFrame.Angles(0, 0, 0.35), Color3.fromRGB(30, 20, 12), Enum.Material.Wood)
+	add(hole, CFrame.new(points[8] + Vector3.new(-0.15, 0.05, 0.02)) * CFrame.Angles(0, 0, 0.35), Color3.fromRGB(30, 20, 12), Enum.Material.Wood)
 
-	-- Wrapped grip band in the lower middle, slightly darker brown
-	for y = -1.35, -0.65, 0.14 do
+	-- Grip: pale cream cloth strips with visible overlap and uneven edges
+	for i, y in ipairs({ -1.42, -1.31, -1.22, -1.1, -0.99, -0.9, -0.79, -0.68 }) do
 		local p = newPart()
 		p.Shape = Enum.PartType.Cylinder
-		p.Size = Vector3.new(0.055, 0.4, 0.4)
-		add(p, CFrame.new(0, y, 0) * CFrame.Angles(0.12, 0, math.pi / 2), (y * 100 % 2 < 1) and LEATHER or WOOD_DARK, Enum.Material.Fabric)
+		p.Size = Vector3.new(0.05, (i % 3 == 0) and 0.34 or 0.42, (i % 3 == 0) and 0.34 or 0.42)
+		add(p, CFrame.new(math.sin(i * 1.7) * 0.015, y, 0) * CFrame.Angles(0.1 + (i % 2) * 0.05, i * 0.6, math.pi / 2), (i % 2 == 0) and CLOTH or CLOTH:Lerp(WOOD, 0.12), Enum.Material.Fabric)
 	end
+	-- One dark iron band around the shaft below the grip
+	local band = newPart()
+	band.Shape = Enum.PartType.Cylinder
+	band.Size = Vector3.new(0.08, 0.5, 0.5)
+	add(band, CFrame.new(0, -1.58, 0) * CFrame.Angles(0, 0, math.pi / 2), IRON, Enum.Material.Metal)
 
-	-- The crook: the shaft flows over and curls inward like a shepherd's
-	-- crook, all in this vertical plane, starting as thick as the shaft's
-	-- top so it reads as one continuous piece. Past the arc the wood rises
-	-- again and the tip curls back over toward the shaft, ending in a small
-	-- fiddlehead swirl that sits farther back, above the shaft.
+	-- The crook: flows from the shaft in the same vertical plane, keeps the
+	-- shepherd's-crook silhouette (lowest arc out front, space beneath), and
+	-- the tip rises back over the shaft, ending in a blunt knobbed swirl
 	local top = points[#points]
 	local crook = {
 		top,
@@ -619,14 +679,27 @@ local function buildCreatorStaff(color: Color3): (Model, BasePart)
 		Vector3.new(0, 2.74, -0.9),
 		Vector3.new(0, 2.72, -0.84),
 	}
-	for i = 1, #crook - 1 do
-		local t = i / #crook
-		local d = 0.24 - t * 0.18
-		segment(crook[i], crook[i + 1], d, (i % 2 == 0) and WOOD_DARK or WOOD)
-	end
+	twistedLimb(crook, 0.26, 0.1, 2, math.pi * 3.6)
+	-- Blunt, slightly knobbed tip
+	blob(crook[#crook], Vector3.new(0.14, 0.12, 0.14), WOOD_DARK, Enum.Material.Wood)
 
-	-- Two more vine-style swirls: one at the top bend curling back over the
-	-- shaft, one hanging off the low arc
+	-- Side branches (kept from before), now ending in broken twigs
+	curl(points[7], {
+		Vector3.new(0, 0.72, -0.1),
+		Vector3.new(0, 0.92, -0.28),
+		Vector3.new(0, 1.02, -0.5),
+		Vector3.new(0, 1.0, -0.68),
+		Vector3.new(0, 0.88, -0.74),
+		Vector3.new(0, 0.78, -0.66),
+		Vector3.new(0, 0.8, -0.54),
+	}, 0.16, 0.06)
+	curl(points[9], {
+		Vector3.new(0, 1.78, 0.18),
+		Vector3.new(0, 1.95, 0.32),
+		Vector3.new(0, 2.08, 0.28),
+		Vector3.new(0, 2.1, 0.16),
+		Vector3.new(0, 2.0, 0.08),
+	}, 0.14, 0.05)
 	curl(crook[4], {
 		Vector3.new(0, 2.82, -0.4),
 		Vector3.new(0, 2.9, -0.22),
@@ -645,29 +718,108 @@ local function buildCreatorStaff(color: Color3): (Model, BasePart)
 		Vector3.new(0, 2.3, -1.38),
 	}, 0.12, 0.05)
 
-	-- A curl under the arc, filling the space between shaft and lantern
-	curl(points[7], {
-		Vector3.new(0, 0.72, -0.1),
-		Vector3.new(0, 0.92, -0.28),
-		Vector3.new(0, 1.02, -0.5),
-		Vector3.new(0, 1.0, -0.68),
-		Vector3.new(0, 0.88, -0.74),
-		Vector3.new(0, 0.78, -0.66),
-		Vector3.new(0, 0.8, -0.54),
-	}, 0.16, 0.06)
+	-- A thin vine spiraling loosely up the shaft, thicker near the top
+	local vine = {}
+	for i = 0, 14 do
+		local t = i / 14
+		local y = -2.15 + t * 4
+		local r = 0.2 - t * 0.05
+		local a = t * math.pi * 4.6
+		table.insert(vine, Vector3.new(math.cos(a) * r, y, math.sin(a) * r))
+	end
+	for i = 1, #vine - 1 do
+		local t = i / #vine
+		segment(vine[i], vine[i + 1], 0.04 + t * 0.05, (i % 3 == 0) and MOSS or LEAF)
+	end
+	-- Small leaves and a few tiny flowers along the upper vine
+	for i, t in ipairs({ 0.55, 0.66, 0.78, 0.9 }) do
+		local a = t * math.pi * 4.6
+		local r = 0.2 - t * 0.05
+		local lp = Vector3.new(math.cos(a) * r, -2.15 + t * 4, math.sin(a) * r)
+		local leaf = newPart()
+		leaf.Size = Vector3.new(0.16, 0.02, 0.09)
+		add(leaf, CFrame.new(lp) * CFrame.Angles(a, t * 9, 0.4), (i % 2 == 0) and LEAF or MOSS, Enum.Material.Grass)
+	end
+	for i, t in ipairs({ 0.72, 0.85, 0.97 }) do
+		local a = t * math.pi * 4.6
+		local r = 0.2 - t * 0.05
+		local fp = Vector3.new(math.cos(a) * r, -2.15 + t * 4, math.sin(a) * r) + Vector3.new(0, 0.05, 0)
+		blob(fp, Vector3.new(0.06, 0.06, 0.06), (i == 2) and Color3.fromRGB(150, 170, 220) or FLOWER, Enum.Material.SmoothPlastic)
+	end
 
-	-- A smaller curl off the back of the upper shaft, for balance
-	curl(points[9], {
-		Vector3.new(0, 1.78, 0.18),
-		Vector3.new(0, 1.95, 0.32),
-		Vector3.new(0, 2.08, 0.28),
-		Vector3.new(0, 2.1, 0.16),
-		Vector3.new(0, 2.0, 0.08),
-	}, 0.14, 0.05)
+	-- Moss patches at the joints, where branches meet the shaft, near base
+	local function moss(pos: Vector3, s: number)
+		local p = newPart()
+		p.Size = Vector3.new(s, s * 0.4, s)
+		local mesh = Instance.new("SpecialMesh")
+		mesh.MeshType = Enum.MeshType.Sphere
+		mesh.Parent = p
+		add(p, CFrame.new(pos), MOSS, Enum.Material.Grass)
+	end
+	moss(points[1] + Vector3.new(0.1, -0.05, 0.05), 0.26)
+	moss(points[7] + Vector3.new(0.06, 0.05, -0.06), 0.2)
+	moss(points[9] + Vector3.new(-0.05, 0.05, 0.14), 0.18)
+	moss(top + Vector3.new(0, 0.06, -0.05), 0.2)
 
-	-- The hook: a small iron ring on the UNDERSIDE of the lowest arc, with
-	-- the lantern's weight directly beneath it.
+	-- Root tendrils instead of a clean-cut foot
+	for i = 0, 3 do
+		local a = math.rad(i * 90 + 25)
+		local dir = Vector3.new(math.cos(a), 0, math.sin(a))
+		local r0 = points[1] + dir * 0.12
+		local r1 = r0 + dir * 0.22 + Vector3.new(0, -0.28, 0)
+		local r2 = r1 + dir * 0.12 + Vector3.new(0, -0.14, 0)
+		segment(points[1], r1, 0.16 - i * 0.015, WOOD_DARK)
+		segment(r1, r2, 0.08, WOOD_DARK)
+		blob(r2, Vector3.new(0.08, 0.07, 0.08), WOOD_DARK, Enum.Material.Wood)
+	end
+
+	-- Two or three small mushrooms on the shaft
+	local function shroom(pos: Vector3, s: number, cf: CFrame?)
+		local stem = newPart()
+		stem.Shape = Enum.PartType.Cylinder
+		stem.Size = Vector3.new(0.1 * s, 0.045 * s, 0.045 * s)
+		add(stem, (cf or CFrame.new(pos)) * CFrame.new(0, 0.05 * s, 0), CLOTH, Enum.Material.SmoothPlastic)
+		local cap = newPart()
+		cap.Size = Vector3.new(0.12 * s, 0.07 * s, 0.12 * s)
+		local cm = Instance.new("SpecialMesh")
+		cm.MeshType = Enum.MeshType.Sphere
+		cm.Scale = Vector3.new(1, 0.6, 1)
+		cm.Parent = cap
+		add(cap, (cf or CFrame.new(pos)) * CFrame.new(0, 0.11 * s, 0), SHROOM, Enum.Material.SmoothPlastic)
+	end
+	shroom(points[2] + Vector3.new(0.16, -0.02, 0.06), 1)
+	shroom(points[2] + Vector3.new(0.19, -0.09, 0.1), 0.7)
+	shroom(points[6] + Vector3.new(-0.17, 0, 0.04), 0.85)
+
+	-- Charms: two feathers on thin cords from the crook, near the lantern
+	-- but clear of its swing, plus a bead charm tied to a side branch
+	local function cord(from: Vector3, to: Vector3)
+		segment(from, to, 0.02, TWINE)
+	end
+	local function feather(from: Vector3, drop: number, tilt: number)
+		local at = from + Vector3.new(0.06, -drop, 0.04)
+		cord(from, at)
+		local f = newPart()
+		f.Size = Vector3.new(0.035, 0.24, 0.1)
+		local fmesh = Instance.new("SpecialMesh")
+		fmesh.MeshType = Enum.MeshType.Sphere
+		fmesh.Scale = Vector3.new(0.5, 1, 0.55)
+		fmesh.Parent = f
+		add(f, CFrame.new(at + Vector3.new(0, -0.12, 0)) * CFrame.Angles(0, tilt, 0.15), FEATHER, Enum.Material.Fabric)
+	end
+	feather(Vector3.new(0, 2.32, -1.28), 0.3, 0.6)
+	feather(Vector3.new(0, 2.5, -1.22), 0.42, -0.7)
+	cord(Vector3.new(0, 0.79, -0.6), Vector3.new(0.03, 0.7, -0.63))
+	blob(Vector3.new(0.03, 0.65, -0.63), Vector3.new(0.07, 0.07, 0.07), BEAD, Enum.Material.SmoothPlastic)
+
+	-- Twine lashing where the chain attaches, so it looks intentional
 	local hook = Vector3.new(0, 1.93, -1.55)
+	for i = 0, 2 do
+		local p = newPart()
+		p.Shape = Enum.PartType.Cylinder
+		p.Size = Vector3.new(0.045, 0.2, 0.2)
+		add(p, CFrame.new(hook + Vector3.new(0, 0.06, -i * 0.05 + 0.05)) * CFrame.Angles(0, i * 0.5, math.pi / 2), TWINE, Enum.Material.Fabric)
+	end
 	local hookRing = newPart()
 	hookRing.Shape = Enum.PartType.Cylinder
 	hookRing.Size = Vector3.new(0.06, 0.14, 0.14)
@@ -675,7 +827,8 @@ local function buildCreatorStaff(color: Color3): (Model, BasePart)
 
 	-- The lantern assembly hangs from an invisible mount AT the hook, so its
 	-- pivot is the hook, not its own center. Clients swing the LanternSwing
-	-- weld; everything welded to the mount swings with it, kept upright.
+	-- weld; everything welded to the mount swings with it, kept upright,
+	-- limited to ~25 degrees with damping (see StaffAnim.updateLantern).
 	local mount = newPart()
 	mount.Name = "LanternMount"
 	mount.Size = Vector3.one * 0.1
@@ -716,24 +869,31 @@ local function buildCreatorStaff(color: Color3): (Model, BasePart)
 		addHang(p, cf, IRON, Enum.Material.Metal)
 	end
 
-	-- Tall, angular lantern: ring handle, cap, visible frame with glass
-	-- panes, base, and a glowing core inside. It hangs straight down from
-	-- the chain with plenty of clearance from the shaft.
+	-- Tall, angular lantern: ridged cap, ring handle, visible frame with
+	-- glass panes, base plate, and a glowing flame inside. It hangs straight
+	-- down from the chain with plenty of clearance from the wood.
 	local center = Vector3.new(0, 0.92, -1.55)
 	local handle = newPart()
 	handle.Shape = Enum.PartType.Cylinder
 	handle.Size = Vector3.new(0.06, 0.18, 0.18)
 	addHang(handle, CFrame.new(center + Vector3.new(0, 0.52, 0)) * CFrame.Angles(0, math.pi / 2, 0), IRON, Enum.Material.Metal)
+	-- Ridged cap: two shrinking discs above the brim
+	addHang((function()
+		local p = newPart()
+		p.Shape = Enum.PartType.Cylinder
+		p.Size = Vector3.new(0.06, 0.3, 0.3)
+		return p
+	end)(), CFrame.new(center + Vector3.new(0, 0.33, 0)) * CFrame.Angles(0, 0, math.pi / 2), IRON, Enum.Material.Metal)
 	local capTop = newPart()
 	capTop.Shape = Enum.PartType.Cylinder
-	capTop.Size = Vector3.new(0.1, 0.26, 0.26)
-	addHang(capTop, CFrame.new(center + Vector3.new(0, 0.36, 0)) * CFrame.Angles(0, 0, math.pi / 2), IRON, Enum.Material.Metal)
+	capTop.Size = Vector3.new(0.1, 0.22, 0.22)
+	addHang(capTop, CFrame.new(center + Vector3.new(0, 0.41, 0)) * CFrame.Angles(0, 0, math.pi / 2), IRON, Enum.Material.Metal)
 	local capBrim = newPart()
 	capBrim.Shape = Enum.PartType.Cylinder
-	capBrim.Size = Vector3.new(0.05, 0.4, 0.4)
-	addHang(capBrim, CFrame.new(center + Vector3.new(0, 0.28, 0)) * CFrame.Angles(0, 0, math.pi / 2), IRON, Enum.Material.Metal)
+	capBrim.Size = Vector3.new(0.05, 0.42, 0.42)
+	addHang(capBrim, CFrame.new(center + Vector3.new(0, 0.27, 0)) * CFrame.Angles(0, 0, math.pi / 2), IRON, Enum.Material.Metal)
 	-- Four angular corner posts, splayed from the cap rim to the base rim
-	local capC = center + Vector3.new(0, 0.26, 0)
+	local capC = center + Vector3.new(0, 0.25, 0)
 	local baseC = center + Vector3.new(0, -0.22, 0)
 	for i = 0, 3 do
 		local a = math.rad(45 + i * 90)
@@ -764,8 +924,8 @@ local function buildCreatorStaff(color: Color3): (Model, BasePart)
 
 	-- The orange flame: the Fire Vfx model's emitters, kept inside the glass
 	-- and tinted to a fixed warm orange (the lantern never follows magic
-	-- color). The invisible StaffHead marks where spells come out; both hang
-	-- with the lantern.
+	-- color), with a soft halo light. The invisible StaffHead marks where
+	-- spells come out; both hang with the lantern.
 	local flamePos = center - Vector3.new(0, 0.02, 0)
 	local flame = newPart()
 	flame.Name = "Flame"
