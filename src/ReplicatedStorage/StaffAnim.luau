@@ -1015,6 +1015,63 @@ function StaffAnim.AddShake(amount: number)
 	shakeAmount = math.max(shakeAmount, amount)
 end
 
+-- Creator lantern staff: the hanging lantern is a little pendulum. It lags
+-- behind the staff's motion (measured from the handle's rendered position,
+-- so cast swipes, running and jumping all swing it) and settles with a
+-- springy wobble. Runs on every client for every creator staff it can see.
+local lanternStates: { [Model]: any } = {}
+local function updateLantern(staffRoot: Model?, dt: number)
+	if not staffRoot or staffRoot:GetAttribute("Kind") ~= "Creator" then
+		return
+	end
+	if not staffRoot.Parent then
+		lanternStates[staffRoot] = nil
+		return
+	end
+	local weld = staffRoot:FindFirstChild("LanternSwing", true)
+	if not weld or not weld:IsA("Weld") then
+		return
+	end
+	local handle = staffRoot.PrimaryPart
+	if not handle then
+		return
+	end
+	local st = lanternStates[staffRoot]
+	if not st or st.weld ~= weld then
+		st = {
+			weld = weld,
+			rest = weld.C0,
+			pos = handle.Position,
+			vel = Vector3.zero,
+			ax = 0,
+			az = 0,
+			vx = 0,
+			vz = 0,
+		}
+		lanternStates[staffRoot] = st
+	end
+	local pos = handle.Position
+	local vel = (pos - st.pos) / math.max(dt, 1 / 240)
+	st.pos = pos
+	vel = Vector3.new(math.clamp(vel.X, -80, 80), math.clamp(vel.Y, -80, 80), math.clamp(vel.Z, -80, 80))
+	local accel = (vel - st.vel) / math.max(dt, 1 / 240)
+	st.vel = vel
+	if accel.Magnitude > 200 then
+		accel = accel.Unit * 200
+	end
+	local localAcc = handle.CFrame:VectorToObjectSpace(accel)
+	-- The pendulum leans away from the acceleration, plus a tiny idle sway so
+	-- it never looks frozen
+	local tX = math.clamp(localAcc.Z * 0.0045, -0.6, 0.6) + math.sin(now * 1.35) * 0.02
+	local tZ = math.clamp(-localAcc.X * 0.0045, -0.6, 0.6) + math.cos(now * 1.07) * 0.02
+	local stiffness, damping = 26, 4.2
+	st.vx += ((tX - st.ax) * stiffness - st.vx * damping) * dt
+	st.vz += ((tZ - st.az) * stiffness - st.vz * damping) * dt
+	st.ax = math.clamp(st.ax + st.vx * dt, -0.9, 0.9)
+	st.az = math.clamp(st.az + st.vz * dt, -0.9, 0.9)
+	st.weld.C0 = st.rest * CFrame.Angles(st.ax, 0, st.az)
+end
+
 local function stepCharacter(character: Model, dt: number, now: number, localCharacter: Model?)
 	local staff = character:FindFirstChild("Staff")
 	local root = getRoot(character)
@@ -1112,6 +1169,7 @@ local function stepCharacter(character: Model, dt: number, now: number, localCha
 	end
 	mount.C0 = solveStaff(pose, aimLocal)
 	mount.C1 = CFrame.identity
+	updateLantern(staffRoot, dt)
 
 	-- Hands: on the shaft, or the left hand reaching out to cast.
 	local gripR = staffRoot:FindFirstChild("GripR")
@@ -1281,6 +1339,11 @@ function StaffAnim.StartClient()
 					warned = true
 					warn("[StaffAnim]", err)
 				end
+			end
+		end
+		for staffModel in pairs(lanternStates) do
+			if not staffModel.Parent then
+				lanternStates[staffModel] = nil
 			end
 		end
 		for character, state in pairs(states) do
