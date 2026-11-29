@@ -1183,7 +1183,7 @@ local function stepCharacter(character: Model, dt: number, now: number, localCha
 	end
 	mount.C0 = solveStaff(pose, aimLocal)
 	mount.C1 = CFrame.identity
-	updateLantern(staffRoot, dt, now)
+	updateLantern(staff, dt, now)
 
 	-- Hands: on the shaft, or the left hand reaching out to cast.
 	local gripR = staffRoot:FindFirstChild("GripR")

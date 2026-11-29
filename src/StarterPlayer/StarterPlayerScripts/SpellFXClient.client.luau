@@ -186,7 +186,7 @@ local function elementAccent(element: string?, pos: Vector3, normal: Vector3, co
 	if element == "Fire" then
 		-- Your Fire Vfx model at the impact, tinted to the bolt's color; the
 		-- sparks are the fallback when the model isn't in the place
-		local used = ClientFX.EmitModel("Fire Vfx", CFrame.lookAt(pos, pos + n), 0.9 * scale, color)
+		local used = ClientFX.EmitModel("Fire Vfx", CFrame.lookAt(pos, pos + n), 1.8 * scale, color)
 		if not used then
 			ClientFX.Sparks(pos, Color3.fromRGB(255, 180, 60), math.floor(14 * scale), 22)
 			ClientFX.Puff(pos, Color3.fromRGB(70, 50, 40), 4, 1.2 * scale)
@@ -602,9 +602,6 @@ local function impact(kind: string, pos: Vector3, normal: Vector3, color: Color3
 		ClientFX.Streaks(pos, n, color, math.floor(22 * scale), 65, 45)
 		ClientFX.Sparks(pos, color, math.floor(24 * scale), 26)
 		ClientFX.Puff(pos, color, 8, 1.3 * scale)
-		if scale >= 0.8 then
-			ClientFX.PlayTemplate("StarExplosion", CFrame.new(pos), 0.08, nil, color)
-		end
 		play(scale < 0.8 and "BarrageHit" or "BoltHit", pos, scale, mine)
 		shakeIfNear(pos, 0.35 * scale, 35)
 	elseif kind == "Shield" then
@@ -874,7 +871,6 @@ local function comboFX(name: string, pos: Vector3)
 		ClientFX.Sound("rbxassetid://9057675920", pos, 0.5, 1.6)
 	else
 		ClientFX.Puff(pos, Color3.fromRGB(90, 50, 30), 8, 1.4)
-		ClientFX.PlayTemplate("StarExplosion", CFrame.new(pos), 0.2, nil, color)
 		ClientFX.Sound("rbxassetid://9057675920", pos, 0.7, 0.7)
 	end
 	shakeIfNear(pos, 0.6, 40)

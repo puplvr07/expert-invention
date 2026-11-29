@@ -688,11 +688,16 @@ local function buildCreatorStaff(color: Color3): (Model, BasePart)
 				local copy = e:Clone()
 				copy.Name = "FlameVFX"
 				copy.Enabled = true
-				copy.Rate = math.max(copy.Rate, 20)
+				-- The lantern glass is only ~0.3 studs across: shrink the
+				-- effect way down so it sits inside the lantern
+				copy.Rate = math.min(math.max(copy.Rate, 8), 14)
+				copy.Lifetime = NumberRange.new(e.Lifetime.Min * 0.5, e.Lifetime.Max * 0.5)
+				copy.Speed = NumberRange.new(e.Speed.Min * 0.4, e.Speed.Max * 0.4)
+				copy.Acceleration = e.Acceleration * 0.4
 				copy.Size = NumberSequence.new((function()
 					local kps = {}
 					for _, kp in ipairs(e.Size.Keypoints) do
-						table.insert(kps, NumberSequenceKeypoint.new(kp.Time, kp.Value * 0.5, kp.Envelope * 0.5))
+						table.insert(kps, NumberSequenceKeypoint.new(kp.Time, kp.Value * 0.12, kp.Envelope * 0.12))
 					end
 					return kps
 				end)())
