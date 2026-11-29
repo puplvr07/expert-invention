@@ -25,12 +25,17 @@ local vfxLibrary = ReplicatedStorage:WaitForChild("VFXLibrary", 10)
 local EchoMinions = {}
 
 local TAG = "EchoMinion"
+local ROGUE_TAG = "RogueMage"
 local HEALTH_FRACTION = 0.25
 
 EchoMinions.Elements = {
 	Fire = { Color = Color3.fromRGB(255, 112, 36), Title = "Ember", Aura = "FireAura", Range = 18 },
 	Water = { Color = Color3.fromRGB(56, 150, 255), Title = "Tide", Aura = "WaterAura", Range = 24 },
 	Lightning = { Color = Color3.fromRGB(255, 226, 80), Title = "Storm", Aura = nil, Range = 30 },
+	Earth = { Color = Color3.fromRGB(174, 122, 74), Title = "Stone", Aura = nil, Range = 20 },
+	Ice = { Color = Color3.fromRGB(142, 225, 255), Title = "Frost", Aura = nil, Range = 26 },
+	Wind = { Color = Color3.fromRGB(146, 255, 205), Title = "Gale", Aura = nil, Range = 28 },
+	Elemental = { Color = Color3.fromRGB(198, 127, 255), Title = "Primal", Aura = nil, Range = 25 },
 }
 
 local ANIMS = {
@@ -41,7 +46,11 @@ local ANIMS = {
 
 ------------------------------------------------------------ helpers
 local function echoModels(): { Instance }
-	return CollectionService:GetTagged(TAG)
+	local models = CollectionService:GetTagged(TAG)
+	for _, model in ipairs(CollectionService:GetTagged(ROGUE_TAG)) do
+		table.insert(models, model)
+	end
+	return models
 end
 
 local function isAlly(model: Instance?): boolean
@@ -316,6 +325,50 @@ SKILLS.Lightning = {
 			end
 		end,
 	},
+}
+
+local function rogueBolt(name: string, kind: string, tint: Color3, cooldown: number, scale: number, damage: number)
+	return {
+		Name = name,
+		Cooldown = cooldown,
+		Run = function(e, target: BasePart)
+			if not e.Active or not target.Parent then
+				return
+			end
+			local origin = handPos(e.Model) + e.Root.CFrame.LookVector * 1.4
+			local direction = target.Position - origin
+			if direction.Magnitude < 0.1 then
+				return
+			end
+			circle(CFrame.lookAt(origin, target.Position), tint, 2.5, 0.35, "Beam", 0.25)
+			task.wait(0.25)
+			if e.Active and target.Parent then
+				SpellRegistry.Cast("RawBolt", e.Caster, origin, (target.Position - origin).Unit, tint, {
+					Scale = scale, Damage = damage, Burn = kind == "Fire", Kind = kind,
+					Target = target.Parent, TurnRate = 2.8, IgnoreExtra = echoModels(),
+				})
+			end
+		end,
+	}
+end
+
+SKILLS.Earth = {
+	rogueBolt("Stone Shard", "Earth", EchoMinions.Elements.Earth.Color, 2.8, 1.1, 9),
+	rogueBolt("Boulder Shot", "Earth", Color3.fromRGB(205, 155, 99), 5, 1.65, 13),
+}
+SKILLS.Ice = {
+	rogueBolt("Ice Lance", "Ice", EchoMinions.Elements.Ice.Color, 2.6, 1, 8),
+	rogueBolt("Frost Spike", "Ice", Color3.fromRGB(220, 250, 255), 4.5, 1.45, 12),
+}
+SKILLS.Wind = {
+	rogueBolt("Gale Dart", "Wind", EchoMinions.Elements.Wind.Color, 2.3, 0.85, 7),
+	rogueBolt("Cyclone Bolt", "Wind", Color3.fromRGB(210, 255, 235), 4.2, 1.25, 11),
+}
+SKILLS.Elemental = {
+	rogueBolt("Primal Fire", "Fire", EchoMinions.Elements.Fire.Color, 2.7, 0.9, 8),
+	rogueBolt("Primal Stone", "Earth", EchoMinions.Elements.Earth.Color, 3.4, 1, 9),
+	rogueBolt("Primal Frost", "Ice", EchoMinions.Elements.Ice.Color, 3.1, 0.95, 8),
+	rogueBolt("Primal Spark", "Lightning", EchoMinions.Elements.Lightning.Color, 2.4, 0.75, 7),
 }
 
 ------------------------------------------------------------ looks
@@ -632,6 +685,199 @@ function EchoMinions.Spawn(player: Player, element: string, at: CFrame, friend: 
 	end)
 
 	return echo :: any
+end
+
+-- Wild rogue mages are hostile to players but independent of the Mirror Trial.
+-- They share the existing caster and RawBolt combat path; no new spell or remote is registered.
+function EchoMinions.SpawnWild(element: string, at: CFrame, onDeath: (() -> ())?): Echo?
+	local info = EchoMinions.Elements[element]
+	if not info then
+		return nil
+	end
+	local model = buildModel(nil)
+	if not model then
+		return nil
+	end
+	local hum = model:FindFirstChildOfClass("Humanoid") :: Humanoid?
+	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not hum or not root then
+		model:Destroy()
+		return nil
+	end
+	local animate = model:FindFirstChild("Animate")
+	if animate then
+		animate:Destroy()
+	end
+
+	local name = info.Title .. " Rogue Mage"
+	model.Name = name
+	hum.DisplayName = name
+	hum.MaxHealth = 95 + math.random(0, 30)
+	hum.Health = hum.MaxHealth
+	hum.WalkSpeed = 14
+	hum.AutoRotate = false
+	hum.BreakJointsOnDeath = false
+	model:SetAttribute("MagicColor", info.Color)
+	model:SetAttribute("Element", element)
+	model:SetAttribute("IsRogueMage", true)
+	for _, part in ipairs(model:GetDescendants()) do
+		if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
+			part.Material = Enum.Material.SmoothPlastic
+			if part.Name:find("Leg") or part.Name:find("Torso") then
+				part.Color = Color3.fromRGB(36, 34, 43)
+			end
+		end
+	end
+	local highlight = Instance.new("Highlight")
+	highlight.Name = "RogueMageOutline"
+	highlight.FillColor = info.Color
+	highlight.FillTransparency = 0.88
+	highlight.OutlineColor = info.Color
+	highlight.OutlineTransparency = 0.18
+	highlight.DepthMode = Enum.HighlightDepthMode.Occluded
+	highlight.Parent = model
+	addAura(model, element, info.Color)
+	model:PivotTo(at)
+	CollectionService:AddTag(model, ROGUE_TAG)
+	model.Parent = workspace
+	pcall(function()
+		root:SetNetworkOwner(nil)
+	end)
+
+	local attachment = Instance.new("Attachment")
+	attachment.Parent = root
+	local align = Instance.new("AlignOrientation")
+	align.Mode = Enum.OrientationAlignmentMode.OneAttachment
+	align.Attachment0 = attachment
+	align.Responsiveness = 12
+	align.MaxTorque = 1e6
+	align.CFrame = root.CFrame.Rotation
+	align.Parent = root
+
+	local rogue = {
+		Model = model,
+		Root = root,
+		Humanoid = hum,
+		Caster = SpellRegistry.NewCaster(model, name),
+		Color = info.Color,
+		Active = true,
+	}
+	local conns = { loadAnims(hum) }
+	local cooldowns = {}
+	local busy = false
+	local nextCast = os.clock() + 2 + math.random() * 2
+	local nextRoam = 0
+	local roamGoal: Vector3? = nil
+	local strafe, strafeUntil = 1, 0
+	local skills = SKILLS[element] or SKILLS.Elemental
+
+	local function findTarget(): (BasePart?, Humanoid?, number)
+		local nearestRoot, nearestHum, nearestDistance = nil, nil, 110
+		for _, player in ipairs(Players:GetPlayers()) do
+			local character = player.Character
+			local targetRoot = character and character:FindFirstChild("HumanoidRootPart")
+			local targetHum = character and character:FindFirstChildOfClass("Humanoid")
+			if targetRoot and targetRoot:IsA("BasePart") and targetHum and targetHum.Health > 0 then
+				local distance = (targetRoot.Position - root.Position).Magnitude
+				if distance < nearestDistance then
+					nearestRoot, nearestHum, nearestDistance = targetRoot, targetHum, distance
+				end
+			end
+		end
+		return nearestRoot, nearestHum, nearestDistance
+	end
+
+	local function stop()
+		if not rogue.Active then
+			return
+		end
+		rogue.Active = false
+		rogue.Caster.Parent = nil
+		for _, connection in ipairs(conns) do
+			connection:Disconnect()
+		end
+	end
+	rogue.Stop = function()
+		stop()
+		if model.Parent then
+			model:Destroy()
+		end
+	end
+
+	table.insert(conns, hum.Died:Connect(function()
+		stop()
+		template("StarExplosion", CFrame.new(root.Position), 0.2, info.Color)
+		SpellFX.Flash(root.Position, info.Color, 7, 0.4)
+		for _, descendant in ipairs(model:GetDescendants()) do
+			if descendant:IsA("BasePart") then
+				TweenService:Create(descendant, TweenInfo.new(0.5), { Transparency = 1 }):Play()
+			elseif descendant:IsA("ParticleEmitter") then
+				descendant.Enabled = false
+			end
+		end
+		task.delay(0.6, function()
+			model:Destroy()
+		end)
+		if onDeath then
+			onDeath()
+		end
+	end))
+	task.spawn(function()
+		task.wait(1)
+		while rogue.Active and model.Parent do
+			local now = os.clock()
+			local targetRoot, _, distance = findTarget()
+			if targetRoot then
+				local offset = targetRoot.Position - root.Position
+				local flat = Vector3.new(offset.X, 0, offset.Z)
+				if flat.Magnitude > 0.5 then
+					align.CFrame = CFrame.lookAt(Vector3.zero, flat.Unit)
+				end
+				if now > strafeUntil then
+					strafe = math.random() < 0.5 and -1 or 1
+					strafeUntil = now + 1.2 + math.random() * 1.4
+				end
+				if flat.Magnitude > 0.5 then
+					local direction = flat.Unit
+					local goal = targetRoot.Position - direction * info.Range + direction:Cross(Vector3.yAxis) * strafe * 5
+					hum:MoveTo(Vector3.new(goal.X, root.Position.Y, goal.Z))
+				end
+				if not busy and now >= nextCast then
+					local options = {}
+					for _, skill in ipairs(skills) do
+						if now >= (cooldowns[skill.Name] or 0) then
+							table.insert(options, skill)
+						end
+					end
+					if #options > 0 then
+						local skill = options[math.random(1, #options)]
+						cooldowns[skill.Name] = now + skill.Cooldown
+						nextCast = now + 1.5 + math.random() * 1.2
+						busy = true
+						task.spawn(function()
+							local okRun, err = pcall(skill.Run, rogue, targetRoot, distance)
+							if not okRun then
+								warn("[RogueMage]", err)
+							end
+							busy = false
+						end)
+					end
+				end
+				roamGoal = nil
+			else
+				if not roamGoal or now >= nextRoam or (roamGoal - root.Position).Magnitude < 4 then
+					local angle = math.random() * math.pi * 2
+					local radius = 12 + math.random() * 24
+					roamGoal = root.Position + Vector3.new(math.cos(angle) * radius, 0, math.sin(angle) * radius)
+					nextRoam = now + 4 + math.random() * 4
+				end
+				hum:MoveTo(roamGoal)
+			end
+			task.wait(0.25)
+		end
+	end)
+
+	return rogue :: any
 end
 
 return EchoMinions

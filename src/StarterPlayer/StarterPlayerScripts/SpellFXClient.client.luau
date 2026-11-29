@@ -952,7 +952,8 @@ local shields: { [Model]: any } = {}
 -- Lightning Storm uses solid neon cylinders instead of Beam ribbons, which
 -- can read as flat translucent decals at the long distances used by this spell.
 local stormBeams: { [Model]: any } = {}
-local STORM_BEAM_DIAMETER = 2.6
+-- Keep Storm close to the width of one full-size Zoltraak stroke.
+local STORM_BEAM_DIAMETER = 2.2
 local STORM_CORE_RATIO = 0.43
 local STORM_FORK_RATIO = 0.45
 local STORM_TURN_SMOOTHING = 30
