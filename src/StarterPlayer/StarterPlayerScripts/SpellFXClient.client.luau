@@ -953,14 +953,24 @@ local shields: { [Model]: any } = {}
 -- can read as flat translucent decals at the long distances used by this spell.
 local stormBeams: { [Model]: any } = {}
 -- Keep Storm close to the width of one full-size Zoltraak stroke.
-local STORM_BEAM_DIAMETER = 2.2
-local STORM_CORE_RATIO = 0.43
-local STORM_FILL_RATIO = 0.72
-local STORM_FILL_COLOR = Color3.fromRGB(207, 160, 255)
-local STORM_FORK_RATIO = 0.28
+local BOLT_OUTLINE_WIDTH = 1.0
+local BOLT_CORE_RATIO = 0.42
+local BOLT_CORE_TINT = Color3.fromRGB(255, 250, 255)
+local BOLT_CORE_TINT_MIX = 0.92
+local BOLT_GLOW_TINT = Color3.fromRGB(235, 215, 255)
+local BOLT_GLOW_TINT_MIX = 0.8
+local STORM_ORB_TINT = Color3.fromRGB(235, 215, 255)
+local STORM_ORB_TINT_MIX = 0.68
+local BOLT_GLOW_RATIO = 1.6
+local BOLT_GLOW_TRANSPARENCY = 0.82
+local BOLT_FORK_RATIO = 0.45
+local BOLT_SUBDIVISIONS = 4
+local STORM_FORK_LEVELS = 2
 local STORM_TURN_SMOOTHING = 30
-local STORM_TUBE_POOL_CAP = 80
+local BOLT_POOL_CAP = 220
 local STORM_INTERPOLATION_TIME = 0.12
+local STORM_REDRAW_MIN = 0.045
+local STORM_REDRAW_MAX = 0.055
 
 local function spawnStormImpact(position: Vector3, color: Color3, beamWidth: number)
 	local template = ReplicatedStorage:FindFirstChild("LightningVFX")
@@ -1002,65 +1012,126 @@ local function spawnStormImpact(position: Vector3, color: Color3, beamWidth: num
 	end
 end
 
-local function stormTube(part: BasePart, from: Vector3, to: Vector3, diameter: number, transparency: number)
+local function stormTube(part: BasePart, from: Vector3, to: Vector3, diameter: number)
 	local delta = to - from
 	local length = delta.Magnitude
 	if length < 0.03 then
 		part.Transparency = 1
 		return
 	end
-	part.Transparency = transparency
+	-- Overlap adjacent segments enough to hide their flat cylinder caps.
+	local axis = delta / length
+	local overlap = math.min(diameter * 0.65, length * 0.18)
+	from -= axis * overlap
+	to += axis * overlap
+	length += overlap * 2
 	part.Size = Vector3.new(length, diameter, diameter)
 	part.CFrame = CFrame.lookAt((from + to) * 0.5, to) * CFrame.Angles(0, math.pi / 2, 0)
 end
 
-local function newStormTube(parent: Instance, color: Color3, transparency: number): BasePart
+local function newStormTube(parent: Instance, color: Color3, shape: Enum.PartType): BasePart
 	local part = ClientFX.Part({
-		Name = "StormLightningTube",
-		Shape = Enum.PartType.Cylinder,
+		Name = shape == Enum.PartType.Ball and "StormLightningJoint" or "StormLightningTube",
+		Shape = shape,
 		Material = Enum.Material.Neon,
 		Color = color,
-		Transparency = transparency,
+		Transparency = 0,
 		Size = Vector3.new(1, 0.05, 0.05),
 	})
 	part.Parent = parent
 	return part
 end
 
-local function stormTubeFor(st: any, color: Color3, transparency: number): BasePart?
-	if st.tubeIndex >= STORM_TUBE_POOL_CAP then
+local function stormPartFor(st: any, color: Color3, shape: Enum.PartType): BasePart?
+	if st.tubeIndex >= BOLT_POOL_CAP then
 		return nil
 	end
 	st.tubeIndex += 1
 	local part = st.tubes[st.tubeIndex]
 	if not part then
-		part = newStormTube(st.folder, color, transparency)
+		part = newStormTube(st.folder, color, shape)
 		st.tubes[st.tubeIndex] = part
 	else
 		part.Color = color
-		part.Transparency = transparency
+		part.Shape = shape
+		part.Transparency = 0
 	end
 	return part
 end
 
-local function solidStormStroke(st: any, points: { Vector3 }, color: Color3, diameter: number, envelope: number)
-	local pal = ClientFX.Palette(color)
+local function setStormBall(part: BasePart, position: Vector3, diameter: number)
+	part.Transparency = 0
+	part.Size = Vector3.one * diameter
+	part.CFrame = CFrame.new(position)
+end
+
+local function solidStormStroke(st: any, points: { Vector3 }, outlineColor: Color3, coreColor: Color3, outlineWidth: number, coreWidth: number, envelope: number, capCoreEnds: boolean?)
 	for i = 1, #points - 1 do
 		local a, b = points[i], points[i + 1]
-		-- Keep the bolt substantial while varying its width just enough to
-		-- retain the irregular, branching lightning silhouette.
-		local width = math.max(0.04, diameter * (0.8 + math.random() * 0.4) * envelope)
-		local glow = stormTubeFor(st, color, 0.72)
-		local shell = stormTubeFor(st, color, 0.04)
-		local fill = stormTubeFor(st, STORM_FILL_COLOR, 0.02)
-		local core = stormTubeFor(st, pal.Core:Lerp(Color3.new(1, 1, 1), 0.8), 0)
-		if glow and shell and fill and core then
-			stormTube(glow, a, b, width * 1.6, 0.72)
-			stormTube(shell, a, b, width, 0.04)
-			stormTube(fill, a, b, width * STORM_FILL_RATIO, 0.02)
-			stormTube(core, a, b, width * STORM_CORE_RATIO * 0.72, 0)
+		local shell = stormPartFor(st, outlineColor, Enum.PartType.Cylinder)
+		local core = stormPartFor(st, coreColor, Enum.PartType.Cylinder)
+		local glow = stormPartFor(st, outlineColor, Enum.PartType.Cylinder)
+		if shell and core and glow then
+			stormTube(shell, a, b, math.max(0.025, outlineWidth * envelope))
+			stormTube(core, a, b, math.max(0.02, coreWidth * envelope))
+			stormTube(glow, a, b, math.max(0.025, outlineWidth * BOLT_GLOW_RATIO * envelope))
+			glow.Color = outlineColor:Lerp(BOLT_GLOW_TINT, BOLT_GLOW_TINT_MIX)
+			glow.Transparency = 1 - (1 - BOLT_GLOW_TRANSPARENCY) * envelope
 		end
 	end
+	-- Rounded outline joints hide cylinder end caps; bright core caps close
+	-- both ends without adding another sphere at every interior joint.
+	for i, point in ipairs(points) do
+		local joint = stormPartFor(st, outlineColor, Enum.PartType.Ball)
+		local glowJoint = stormPartFor(st, outlineColor, Enum.PartType.Ball)
+		if joint then
+			setStormBall(joint, point, math.max(0.025, outlineWidth * envelope))
+		end
+		if glowJoint then
+			setStormBall(glowJoint, point, math.max(0.025, outlineWidth * BOLT_GLOW_RATIO * envelope))
+			glowJoint.Color = outlineColor:Lerp(BOLT_GLOW_TINT, BOLT_GLOW_TINT_MIX)
+			glowJoint.Transparency = 1 - (1 - BOLT_GLOW_TRANSPARENCY) * envelope
+		end
+		if capCoreEnds and (i == 1 or i == #points) then
+			local coreCap = stormPartFor(st, coreColor, Enum.PartType.Ball)
+			if coreCap then
+				setStormBall(coreCap, point, math.max(0.02, coreWidth * envelope))
+			end
+		end
+	end
+end
+
+local function perpendicularFrame(direction: Vector3): (Vector3, Vector3)
+	local reference = math.abs(direction.Y) < 0.9 and Vector3.yAxis or Vector3.xAxis
+	local side = direction:Cross(reference).Unit
+	local up = direction:Cross(side).Unit
+	local roll = math.random() * math.pi * 2
+	return side * math.cos(roll) + up * math.sin(roll), up * math.cos(roll) - side * math.sin(roll)
+end
+
+local function stormFractalPoints(startPos: Vector3, endPos: Vector3, levels: number, amplitude: number): { Vector3 }
+	local direction = (endPos - startPos).Unit
+	local side, up = perpendicularFrame(direction)
+	local points = { startPos, endPos }
+	local displacement = math.min(amplitude, (endPos - startPos).Magnitude * 0.12)
+	for _ = 1, levels do
+		local nextPoints = {}
+		local segmentCount = #points - 1
+		for i = 1, segmentCount do
+			local a, b = points[i], points[i + 1]
+			table.insert(nextPoints, a)
+			local mid = (a + b) * 0.5
+			local along = (i - 0.5) / segmentCount
+			local envelope = math.sin(math.pi * along)
+			local offset = side * (math.random() * 2 - 1) * displacement
+				+ up * (math.random() * 2 - 1) * displacement
+			table.insert(nextPoints, mid + offset * envelope)
+		end
+		table.insert(nextPoints, points[#points])
+		points = nextPoints
+		displacement *= 0.5
+	end
+	return points
 end
 
 local function hideUnusedStormTubes(st: any)
@@ -1101,7 +1172,7 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 	for char, st in pairs(stormBeams) do
 		local circlePoint = StaffAnim.GetCirclePoint(char)
-		local origin = circlePoint or st.origin
+		local origin = circlePoint or st.serverOrigin or st.origin
 		st.origin = origin
 		local localCaster = char == localPlayer.Character
 		if localCaster then
@@ -1127,35 +1198,38 @@ RunService.Heartbeat:Connect(function(dt)
 			end
 			-- Reuse the per-beam tube pool while refreshing its volatile shape.
 			if now >= st.nextJag then
-				st.nextJag = now + 0.035 + math.random() * 0.02
+			st.nextJag = now + STORM_REDRAW_MIN + math.random() * (STORM_REDRAW_MAX - STORM_REDRAW_MIN)
 				st.tubeIndex = 0
 				local dist = span.Magnitude
-				local amp = math.clamp(dist * 0.016 * (STORM_BEAM_DIAMETER / 2.6), 0.65, 1.8)
-				local side = st.dir:Cross(Vector3.yAxis)
-				if side.Magnitude < 0.05 then
-					side = Vector3.xAxis
-				end
-				side = side.Unit
-				local up = st.dir:Cross(side)
-				local pts = { origin }
-				for i = 1, 7 do
-					local t = i / 8
-					table.insert(pts, origin + span * t + (side * (math.random() - 0.5) * 2 + up * (math.random() - 0.5) * 2) * amp)
-				end
-				table.insert(pts, st.endPos)
+			local levels = dist >= 60 and BOLT_SUBDIVISIONS or (dist >= 24 and 4 or 3)
+			local pts = stormFractalPoints(origin, st.endPos, levels, math.min(7, dist * 0.11))
 				local envelope = stormEnvelope(st, now)
-				solidStormStroke(st, pts, st.color, STORM_BEAM_DIAMETER, envelope)
-				-- Numerous forks peel off in sharp, offset arcs.
-				local forkCount = math.random(4, 6)
+			st.coreColor = st.coreColor or st.color:Lerp(BOLT_CORE_TINT, BOLT_CORE_TINT_MIX)
+			local coreWidth = BOLT_OUTLINE_WIDTH * BOLT_CORE_RATIO
+			solidStormStroke(st, pts, st.color, st.coreColor, BOLT_OUTLINE_WIDTH, coreWidth, envelope, true)
+			-- Short forks leave the trunk at acute angles; one may split once.
+			local forkCount = math.random(3, 4)
+			local subForkMade = false
 				for _ = 1, forkCount do
-					local fi = math.random(2, #pts - 1)
-					local sign = math.random() < 0.5 and -1 or 1
-					local forkEnd = pts[fi] + side * sign * (4 + math.random() * 7)
-						+ up * (math.random() - 0.5) * 7 + st.dir * (math.random() - 0.5) * 4
-					local forkMid = (pts[fi] + forkEnd) / 2
-						+ side * sign * (1 + math.random() * 2.5)
-						+ up * (math.random() - 0.5) * 3
-					solidStormStroke(st, { pts[fi], forkMid, forkEnd }, st.color, STORM_BEAM_DIAMETER * STORM_FORK_RATIO, envelope)
+				local fi = math.random(3, #pts - 2)
+				local tangent = (pts[fi + 1] - pts[fi - 1]).Unit
+				local forkSide, forkUp = perpendicularFrame(tangent)
+				local direction = (tangent + forkSide * (math.random() < 0.5 and -1 or 1) * (0.35 + math.random() * 0.25)
+					+ forkUp * (math.random() - 0.5) * 0.3).Unit
+				local forkLength = math.min(dist * 0.22, 7 + math.random() * 8)
+				local forkEnd = pts[fi] + direction * forkLength
+				local forkPoints = stormFractalPoints(pts[fi], forkEnd, STORM_FORK_LEVELS, forkLength * 0.3)
+				solidStormStroke(st, forkPoints, st.color, st.coreColor, BOLT_OUTLINE_WIDTH * BOLT_FORK_RATIO,
+					coreWidth * BOLT_FORK_RATIO, envelope, true)
+				if not subForkMade and math.random() < 0.45 then
+					subForkMade = true
+					local branchAt = forkPoints[math.random(2, #forkPoints - 1)]
+					local branchDirection = (direction + forkUp * (math.random() < 0.5 and -1 or 1) * 0.55).Unit
+					local branchEnd = branchAt + branchDirection * math.min(forkLength * 0.45, 6)
+					local subFork = stormFractalPoints(branchAt, branchEnd, STORM_FORK_LEVELS, 1.8)
+					solidStormStroke(st, subFork, st.color, st.coreColor, BOLT_OUTLINE_WIDTH * BOLT_FORK_RATIO,
+						coreWidth * BOLT_FORK_RATIO, envelope, true)
+				end
 				end
 				hideUnusedStormTubes(st)
 			end
@@ -1269,7 +1343,8 @@ spellFxEvent.OnClientEvent:Connect(function(kind, ...)
 				tubeIndex = 0,
 				predictionParams = stormPredictionParams(char),
 			}
-			ClientFX.Flash(origin, color, 4, 0.25)
+			local orbColor = color:Lerp(STORM_ORB_TINT, STORM_ORB_TINT_MIX)
+			ClientFX.Flash(origin, orbColor, 4, 0.25)
 		end
 	elseif kind == "StormBeamTick" then
 		local char, origin, endPos, hitSomething = ...
@@ -1285,7 +1360,7 @@ spellFxEvent.OnClientEvent:Connect(function(kind, ...)
 			end
 			if hitSomething == true and os.clock() >= st.nextImpact then
 				st.nextImpact = os.clock() + 0.2
-				spawnStormImpact(endPos, st.color, STORM_BEAM_DIAMETER)
+				spawnStormImpact(endPos, st.color, BOLT_OUTLINE_WIDTH)
 				ClientFX.Flash(endPos, st.color, 2.2, 0.12)
 			end
 		end

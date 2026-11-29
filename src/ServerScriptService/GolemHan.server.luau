@@ -194,7 +194,9 @@ end
 local function enemiesNear(g, pos: Vector3, radius: number): { Model }
 	local found = {}
 	for _, m in ipairs(workspace:GetChildren()) do
-		if m:IsA("Model") and m ~= g.Model and m ~= g.Owner.Character and not Combat.IsFriendly(m, g.Caster) then
+		if m:IsA("Model") and m ~= g.Model and m ~= g.Owner.Character
+			and m:GetAttribute("IsElementalMage") ~= true and m:GetAttribute("IsClone") ~= true
+			and not Combat.IsFriendly(m, g.Caster) then
 			local r = rootOf(m)
 			local h = m:FindFirstChildOfClass("Humanoid")
 			if r and h and h.Health > 0 and (r.Position - pos).Magnitude <= radius then
@@ -323,14 +325,15 @@ local function throw(g, target: Model, targetRoot: BasePart)
 	task.wait(0.25)
 end
 
-local function summon(player: Player)
+local function summon(player: any)
 	local character = player.Character
 	local root = rootOf(character)
 	local hum = character and character:FindFirstChildOfClass("Humanoid")
 	if not root or not hum or hum.Health <= 0 then
 		return
 	end
-	if player:GetAttribute("ExclusiveSpells") ~= true or not Loadout.Has(player, "Golem") then
+	local isMage = character:GetAttribute("IsElementalMage") == true
+	if not isMage and (player:GetAttribute("ExclusiveSpells") ~= true or not Loadout.Has(player, "Golem")) then
 		return -- creator only, and it has to be in the spell loadout
 	end
 	if character:GetAttribute("InClash") or character:GetAttribute("IsFlying") == true then
@@ -557,7 +560,7 @@ end
 
 -- Only one summon at a time per player, so there is never more than one golem
 local summoning: { [Player]: boolean } = {}
-local function summonOnce(player: Player)
+local function summonOnce(player: any)
 	if summoning[player] then
 		return
 	end
@@ -577,7 +580,7 @@ golemEvent.OnServerEvent:Connect(function(player, action)
 	end
 end)
 SpellRegistry.Register("Golem", function(caster)
-	if typeof(caster) == "Instance" and caster:IsA("Player") then
+	if (typeof(caster) == "Instance" and caster:IsA("Player")) or (type(caster) == "table" and caster.Character) then
 		summonOnce(caster)
 	end
 end)

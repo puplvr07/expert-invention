@@ -190,6 +190,12 @@ function Combat.IsFriendly(target: Model, attacker): boolean
 	if not attacker then
 		return false
 	end
+	local attackerCharacter = attacker.Character
+	if attackerCharacter and attackerCharacter:GetAttribute("IsElementalMage") == true
+		and (target:GetAttribute("IsElementalMage") == true or target:GetAttribute("IsClone") == true
+			or target:GetAttribute("IsEcho") == true) then
+		return true
+	end
 	local targetOwner = target:GetAttribute("GolemOwner")
 	if targetOwner ~= nil and targetOwner == attacker.UserId then
 		return true
@@ -209,6 +215,7 @@ end
 -- Returns the damage actually dealt.
 function Combat.Damage(target: Model?, amount: number, attacker, opts: { [string]: any }?): number
 	opts = opts or {}
+	local attackerCharacter = attacker and attacker.Character
 	if not target then
 		return 0
 	end
@@ -289,6 +296,25 @@ function Combat.Damage(target: Model?, amount: number, attacker, opts: { [string
 		setStatus(target, "Wet", WET_TIME)
 	elseif kind == "Fire" then
 		setStatus(target, "Burning", BURN_STATUS_TIME)
+	elseif kind == "Ice" then
+		local multiplier = attackerCharacter and attackerCharacter:GetAttribute("IceSlowMultiplier") or 0.72
+		local duration = attackerCharacter and attackerCharacter:GetAttribute("IceSlowDuration") or 1.6
+		if typeof(multiplier) ~= "number" then multiplier = 0.72 end
+		if typeof(duration) ~= "number" then duration = 1.6 end
+		local currentUntil = target:GetAttribute("IceSlowUntil") or 0
+		if currentUntil <= now() then
+			target:SetAttribute("IceSlowBaseSpeed", hum.WalkSpeed)
+		end
+		local slowUntil = math.max(currentUntil, now() + duration)
+		target:SetAttribute("IceSlowUntil", slowUntil)
+		hum.WalkSpeed = (target:GetAttribute("IceSlowBaseSpeed") or hum.WalkSpeed) * math.clamp(multiplier, 0.1, 1)
+		task.delay(duration + 0.05, function()
+			if target.Parent and hum.Parent and (target:GetAttribute("IceSlowUntil") or 0) <= now() then
+				hum.WalkSpeed = target:GetAttribute("IceSlowBaseSpeed") or hum.WalkSpeed
+				target:SetAttribute("IceSlowUntil", nil)
+				target:SetAttribute("IceSlowBaseSpeed", nil)
+			end
+		end)
 	end
 
 	hum:TakeDamage(amount)

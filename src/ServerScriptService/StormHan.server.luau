@@ -55,6 +55,10 @@ local function validAim(value): boolean
 end
 
 local function handle(player, actionOrAim, updatedAim)
+	local isPlayer = typeof(player) == "Instance" and player:IsA("Player")
+	local caster = player
+	local char = player.Character
+	if not char or not char:IsA("Model") then return end
 	if actionOrAim == "Aim" then
 		local channel = activeChannels[player]
 		if channel and validAim(updatedAim) then
@@ -71,7 +75,6 @@ local function handle(player, actionOrAim, updatedAim)
 	if lastCast[player] and now - lastCast[player] < COOLDOWN then
 		return
 	end
-	local char = player.Character
 	local rootPart = char and char:FindFirstChild("HumanoidRootPart")
 	local humanoid = char and char:FindFirstChildOfClass("Humanoid")
 	if not rootPart or not humanoid or humanoid.Health <= 0 or char:GetAttribute("InClash") then
@@ -93,7 +96,7 @@ local function handle(player, actionOrAim, updatedAim)
 	local circleToken = StaffAnim.SetCircle(char, "Beam", CIRCLE_SIZE, "Lightning", CIRCLE_FORWARD_OFFSET)
 	SpellFX.StaffGlow(char, 5, 0.6)
 
-	local origin = StaffAnim.GetCirclePoint(char) or StaffAnim.GetTip(char) or Staff.GetCastPosition(char)
+	local origin = StaffAnim.GetCirclePoint(char) or Staff.GetCastPosition(char)
 	local dir = rootPart.CFrame.LookVector
 	if typeof(aimAt) == "Vector3" and aimAt == aimAt then
 		local d = aimAt - origin
@@ -123,27 +126,28 @@ local function handle(player, actionOrAim, updatedAim)
 	local startTime = os.clock()
 	while true do
 		task.wait(TICK)
-		if player.Parent ~= Players or not char.Parent or not rootPart.Parent or humanoid.Health <= 0 then
+		if (isPlayer and player.Parent ~= Players) or (not isPlayer and player.Parent == nil)
+			or not char.Parent or not rootPart.Parent or humanoid.Health <= 0 then
 			break
 		end
 		if os.clock() - startTime >= CHANNEL_TIME then
 			break
 		end
-		origin = StaffAnim.GetCirclePoint(char) or StaffAnim.GetTip(char) or Staff.GetCastPosition(char)
+		origin = StaffAnim.GetCirclePoint(char) or Staff.GetCastPosition(char)
 		if validAim(channel.Aim) then
 			local toAim = channel.Aim - origin
 			if toAim.Magnitude > 2 then
 				dir = toAim.Unit
 			end
 		end
-		local result = workspace:Spherecast(origin, 1.4, dir * BEAM_RANGE, rayParams(player, char))
+		local result = workspace:Spherecast(origin, 1.4, dir * BEAM_RANGE, rayParams(caster, char))
 		local endPos = result and result.Position or (origin + dir * BEAM_RANGE)
 		if result then
 			if not ShieldService.Hit(result.Instance, TICK_DAMAGE, result.Position, SHIELD_CELLS) then
 				local model = result.Instance:FindFirstAncestorOfClass("Model")
 				local victimHum = model and model:FindFirstChildOfClass("Humanoid")
 				if victimHum and victimHum.Health > 0 then
-					Combat.Damage(model, TICK_DAMAGE, player, { Kind = "Lightning", Part = result.Instance })
+					Combat.Damage(model, TICK_DAMAGE, caster, { Kind = "Lightning", Part = result.Instance })
 				end
 			end
 		end
@@ -152,6 +156,7 @@ local function handle(player, actionOrAim, updatedAim)
 
 	fxEvent:FireAllClients("StormBeamEnd", char)
 	activeChannels[player] = nil
+	if not isPlayer then lastCast[player] = nil end
 	hum:Stop()
 	Debris:AddItem(hum, 2)
 	StaffAnim.ClearCircle(char, circleToken, 0.4)
