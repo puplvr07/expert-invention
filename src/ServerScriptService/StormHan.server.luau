@@ -33,8 +33,10 @@ local MANA_COST = 45
 local COOLDOWN = 12
 
 local lastCast = {}
+local activeChannels = {}
 Players.PlayerRemoving:Connect(function(player)
 	lastCast[player] = nil
+	activeChannels[player] = nil
 end)
 
 local function rayParams(caster, character: Model): RaycastParams
@@ -45,7 +47,23 @@ local function rayParams(caster, character: Model): RaycastParams
 	return params
 end
 
-local function handle(player, aimAt)
+
+local function validAim(value): boolean
+	return typeof(value) == "Vector3" and value == value and value.Magnitude < 1e6
+end
+
+local function handle(player, actionOrAim, updatedAim)
+	if actionOrAim == "Aim" then
+		local channel = activeChannels[player]
+		if channel and validAim(updatedAim) then
+			channel.Aim = updatedAim
+		end
+		return
+	end
+	local aimAt = validAim(actionOrAim) and actionOrAim or (validAim(updatedAim) and updatedAim or nil)
+	if activeChannels[player] then
+		return
+	end
 	local now = os.clock()
 	if lastCast[player] and now - lastCast[player] < COOLDOWN then
 		return
@@ -64,6 +82,8 @@ local function handle(player, aimAt)
 	end
 	lastCast[player] = now
 	SpellRegistry.Note(player, "Storm")
+	local channel = { Aim = aimAt }
+	activeChannels[player] = channel
 
 	local color = Elements.ForSpell(player, "Storm")
 	local animToken = StaffAnim.Play(char, StaffAnim.CastMove(char, "Channel"), aimAt)
@@ -74,7 +94,7 @@ local function handle(player, aimAt)
 	local dir = rootPart.CFrame.LookVector
 	if typeof(aimAt) == "Vector3" and aimAt == aimAt then
 		local d = aimAt - origin
-		if d.Magnitude > 2 and d.Unit:Dot(dir) > 0.2 then
+		if d.Magnitude > 2 then
 			dir = d.Unit
 		end
 	end
@@ -82,9 +102,9 @@ local function handle(player, aimAt)
 	-- A low electric hum while the beam channels
 	local hum = Instance.new("Sound")
 	hum.Name = "StormHum"
-	hum.SoundId = "rbxassetid://133964855452065" -- "Laser Beam Loop V3"
+	hum.SoundId = "rbxassetid://84986266888002" -- short electrical crackling loop
 	hum.Volume = 0.45
-	hum.PlaybackSpeed = 1.6
+	hum.PlaybackSpeed = 1
 	hum.Looped = true
 	hum.RollOffMode = Enum.RollOffMode.InverseTapered
 	hum.RollOffMinDistance = 40
@@ -92,7 +112,7 @@ local function handle(player, aimAt)
 	hum.Parent = rootPart
 	hum:Play()
 
-	fxEvent:FireAllClients("StormBeamStart", char, origin, dir, color, CHANNEL_TIME)
+	fxEvent:FireAllClients("StormBeamStart", char, origin, dir, color, CHANNEL_TIME, BEAM_RANGE)
 
 	local startTime = os.clock()
 	while true do
@@ -104,6 +124,12 @@ local function handle(player, aimAt)
 			break
 		end
 		origin = StaffAnim.GetCirclePoint(char) or Staff.GetCastPosition(char)
+		if validAim(channel.Aim) then
+			local toAim = channel.Aim - origin
+			if toAim.Magnitude > 2 then
+				dir = toAim.Unit
+			end
+		end
 		local result = workspace:Spherecast(origin, 1.4, dir * BEAM_RANGE, rayParams(player, char))
 		local endPos = result and result.Position or (origin + dir * BEAM_RANGE)
 		if result then
@@ -119,6 +145,7 @@ local function handle(player, aimAt)
 	end
 
 	fxEvent:FireAllClients("StormBeamEnd", char)
+	activeChannels[player] = nil
 	hum:Stop()
 	Debris:AddItem(hum, 2)
 	StaffAnim.ClearCircle(char, circleToken, 0.4)

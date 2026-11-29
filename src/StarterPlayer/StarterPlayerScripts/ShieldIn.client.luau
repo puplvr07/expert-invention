@@ -1,4 +1,4 @@
--- T (hold): raise the hexagon shield toward the cursor; release to lower it.
+-- F (hold): raise the hexagon shield toward the cursor; release to lower it.
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
@@ -10,7 +10,7 @@ local shieldEvent = ReplicatedStorage:WaitForChild("ShieldEv")
 local holding = false
 
 UserInputService.InputBegan:Connect(function(input, gameProcessed)
-	if gameProcessed or input.KeyCode ~= Enum.KeyCode.T or holding then
+	if gameProcessed or input.KeyCode ~= Enum.KeyCode.F or holding then
 		return
 	end
 	local character = player.Character
@@ -31,7 +31,7 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
 end)
 
 UserInputService.InputEnded:Connect(function(input)
-	if input.KeyCode == Enum.KeyCode.T and holding then
+	if input.KeyCode == Enum.KeyCode.F and holding then
 		holding = false
 		shieldEvent:FireServer("Lower")
 	end

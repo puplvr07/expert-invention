@@ -1,14 +1,14 @@
 -- Spell loadout, shared by the server and clients.
 --
--- Each player carries at most MAX spells (the shield on T is always extra).
+-- Each player carries at most MAX spells (the shield on F is always extra).
 -- The spells sit in slots, and each slot has a key: slot 1 = E, 2 = R,
--- 3 = Q, 4 = X, 5 = V. The chosen spells are stored on the Player as the
+-- 3 = Q, 4 = X, 5 = T. The chosen spells are stored on the Player as the
 -- attribute "Loadout" (ids separated by commas), set by LoadoutService.
 local Loadout = {}
 
 Loadout.MAX = 5
-Loadout.SLOT_KEYS = { Enum.KeyCode.E, Enum.KeyCode.R, Enum.KeyCode.Q, Enum.KeyCode.X, Enum.KeyCode.V }
-Loadout.KEY_NAMES = { "E", "R", "Q", "X", "V" }
+Loadout.SLOT_KEYS = { Enum.KeyCode.E, Enum.KeyCode.R, Enum.KeyCode.Q, Enum.KeyCode.X, Enum.KeyCode.T }
+Loadout.KEY_NAMES = { "E", "R", "Q", "X", "T" }
 
 Loadout.Spells = {
 	{ Id = "Bolt", Name = "Magic Bolt", Element = "Fire",
@@ -26,7 +26,7 @@ Loadout.Spells = {
 	{ Id = "SteelPetals", Name = "Steel Petals", Element = "Steel",
 		Desc = "Tap: petals swarm your target as steel blades. Hold: gather a spinning petal storm, let go to blast it." },
 	{ Id = "Storm", Name = "Lightning Storm", Element = "Lightning",
-		Desc = "Channel a steady beam of power: numerous bolts of lightning burst out in every direction from your staff." },
+		Desc = "Channel a jagged thunderbolt beam from your staff, with stray lightning branching along its path." },
 	{ Id = "BloodTendrils", Name = "Blood Tendrils", Element = "Blood",
 		Desc = "Hold to raise three tendrils of blood that seize enemies and pin them to walls or the ground. Costs a little health." },
 	{ Id = "Golem", Name = "Earth Golem", Element = "Earth", Exclusive = true,

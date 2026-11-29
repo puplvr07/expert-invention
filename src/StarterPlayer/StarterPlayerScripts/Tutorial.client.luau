@@ -151,7 +151,7 @@ local STEPS: { Step } = {
 	},
 	{
 		Title = "Your spellbook",
-		Body = "You carry 5 spells at a time on E, R, Q, X and V, plus your shield. Open the Spellbook (K) to swap spells and choose which key each one sits on.",
+		Body = "You carry 5 spells at a time on E, R, Q, X and T, plus your shield on F. Open the Spellbook (K) to swap spells and choose which key each one sits on.",
 		Goal = "Press K to open the Spellbook",
 		Key = Enum.KeyCode.K,
 	},
@@ -164,7 +164,7 @@ local STEPS: { Step } = {
 	{
 		Title = "Flight",
 		Body = "Press F to ride your staff. Casting from the air costs more mana and a heavy hit knocks you off, but spells cast from high ground reach further.",
-		Goal = "Press F to fly",
+		Goal = "Press Ctrl to fly",
 		Done = function()
 			local c = character()
 			return c ~= nil and c:GetAttribute("IsFlying") == true

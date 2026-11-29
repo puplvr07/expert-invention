@@ -948,17 +948,53 @@ end
 ------------------------------------------------------------ events
 local shields: { [Model]: any } = {}
 
--- Lightning Storm: each caster channels ONE steady lightning beam that
--- zig-zags like a real bolt. The server sends the aim line and damage ticks;
--- this loop redraws the arc every beat so it constantly re-crackles, with a
--- soft straight glow underneath and white jagged cores on top.
+-- Lightning Storm uses solid neon cylinders instead of Beam ribbons, which
+-- can read as flat translucent decals at the long distances used by this spell.
 local stormBeams: { [Model]: any } = {}
+
+local function stormTube(part: BasePart, from: Vector3, to: Vector3, diameter: number)
+	local delta = to - from
+	local length = delta.Magnitude
+	if length < 0.03 then
+		part.Transparency = 1
+		return
+	end
+	part.Transparency = 0.05
+	part.Size = Vector3.new(length, diameter, diameter)
+	part.CFrame = CFrame.lookAt((from + to) * 0.5, to) * CFrame.Angles(0, math.pi / 2, 0)
+end
+
+local function newStormTube(parent: Instance, color: Color3, diameter: number): BasePart
+	local part = ClientFX.Part({
+		Name = "StormLightningTube",
+		Shape = Enum.PartType.Cylinder,
+		Material = Enum.Material.Neon,
+		Color = color,
+		Transparency = 0.05,
+		Size = Vector3.new(1, diameter, diameter),
+	})
+	part.Parent = parent
+	return part
+end
+
+local function solidStormStroke(parent: Instance, points: { Vector3 }, color: Color3, diameter: number)
+	local pal = ClientFX.Palette(color)
+	for i = 1, #points - 1 do
+		local a, b = points[i], points[i + 1]
+		local shell = newStormTube(parent, color, diameter)
+		stormTube(shell, a, b, diameter)
+		local core = newStormTube(parent, pal.Core:Lerp(Color3.new(1, 1, 1), 0.6), diameter * 0.38)
+		core.Transparency = 0
+		stormTube(core, a, b, diameter * 0.38)
+	end
+end
+
 RunService.Heartbeat:Connect(function()
 	local now = os.clock()
 	for char, st in pairs(stormBeams) do
 		if now >= st.untilT or not char.Parent then
-			if st.glowHolder then
-				st.glowHolder:Destroy()
+			if st.bodyFolder then
+				st.bodyFolder:Destroy()
 			end
 			if st.jag then
 				st.jag:Destroy()
@@ -973,43 +1009,45 @@ RunService.Heartbeat:Connect(function()
 		local span = st.endPos - origin
 		if span.Magnitude > 2 then
 			st.dir = span.Unit
-			-- The steady glow: two soft straight beams, flickering width
-			st.glowHolder.CFrame = CFrame.new(origin)
-			st.a1.Position = st.endPos - origin
-			local flick = 0.8 + math.noise(now * 22, st.seed) * 0.35
-			st.glowOuter.Width0 = 1.7 * flick
-			st.glowOuter.Width1 = 1.3 * flick
-			st.glowInner.Width0 = 0.6 * flick
-			st.glowInner.Width1 = 0.45 * flick
-			-- The zig-zag core, redrawn every beat so it re-crackles
+			-- A thick, opaque 3D beam follows the staff tip and moving aim point.
+			stormTube(st.bodyOuter, origin, st.endPos, 2.6)
+			stormTube(st.bodyCore, origin, st.endPos, 1.05)
+			-- Fresh jagged geometry and branches make the channel volatile.
 			if now >= st.nextJag then
-				st.nextJag = now + 0.07 + math.random() * 0.05
+				st.nextJag = now + 0.045 + math.random() * 0.025
 				if st.jag then
 					st.jag:Destroy()
 				end
-				st.jag = ClientFX.Part({ Name = "StormBeam", Transparency = 1, Size = Vector3.one, CFrame = CFrame.new(0, 0, 0) })
+				st.jag = Instance.new("Folder")
+				st.jag.Name = "StormLightningArcs"
 				st.jag.Parent = ClientFX.Folder()
-				Debris:AddItem(st.jag, 0.3)
+				Debris:AddItem(st.jag, 0.18)
 				local dist = span.Magnitude
-				local amp = math.min(dist * 0.07, 3)
+				local amp = math.clamp(dist * 0.035, 1.8, 4)
 				local side = st.dir:Cross(Vector3.yAxis)
 				if side.Magnitude < 0.05 then
 					side = Vector3.xAxis
 				end
 				side = side.Unit
 				local up = st.dir:Cross(side)
-				local pts = { Vector3.zero }
-				for i = 1, 6 do
-					local t = i / 7
-					table.insert(pts, span * t + (side * (math.random() - 0.5) * 2 + up * (math.random() - 0.5) * 2) * amp)
+				local pts = { origin }
+				for i = 1, 7 do
+					local t = i / 8
+					table.insert(pts, origin + span * t + (side * (math.random() - 0.5) * 2 + up * (math.random() - 0.5) * 2) * amp)
 				end
-				table.insert(pts, span)
-				lightningLine(st.jag, pts, st.color, 0.24, 0.13)
-				if math.random() < 0.35 then
-					local fi = math.random(2, 5)
-					local forkEnd = pts[fi] + side * (math.random() - 0.5) * 9
-						+ Vector3.new(0, -2 - math.random() * 4, 0) + st.dir * 3
-					lightningLine(st.jag, { pts[fi], (pts[fi] + forkEnd) / 2 + up * (math.random() - 0.5) * 2, forkEnd }, st.color, 0.14, 0.15)
+				table.insert(pts, st.endPos)
+				solidStormStroke(st.jag, pts, st.color, 1.2)
+				-- Numerous forks peel off in sharp, offset arcs.
+				local forkCount = math.random(4, 6)
+				for _ = 1, forkCount do
+					local fi = math.random(2, #pts - 1)
+					local sign = math.random() < 0.5 and -1 or 1
+					local forkEnd = pts[fi] + side * sign * (4 + math.random() * 7)
+						+ up * (math.random() - 0.5) * 7 + st.dir * (math.random() - 0.5) * 4
+					local forkMid = (pts[fi] + forkEnd) / 2
+						+ side * sign * (1 + math.random() * 2.5)
+						+ up * (math.random() - 0.5) * 3
+					solidStormStroke(st.jag, { pts[fi], forkMid, forkEnd }, st.color, 0.62)
 				end
 			end
 			-- Impact pops where the beam lands
@@ -1017,7 +1055,6 @@ RunService.Heartbeat:Connect(function()
 				st.nextImpact = now + 0.24
 				ClientFX.Flash(st.endPos, st.color, 3.5, 0.16)
 				ClientFX.Streaks(st.endPos, -st.dir, st.color, 7, 55, 30)
-				ClientFX.Sound("rbxassetid://2248511", st.endPos, 0.16, 1.5 + math.random() * 0.4, 0.9)
 			end
 		end
 	end
@@ -1094,50 +1131,29 @@ spellFxEvent.OnClientEvent:Connect(function(kind, ...)
 		local startPos, endPos, color, hitKind, model, widthScale = ...
 		zoltraak(startPos, endPos, color, hitKind, model, widthScale)
 	elseif kind == "StormBeamStart" then
-		local char, origin, beamDir, color, duration = ...
+		local char, origin, beamDir, color, duration, beamRange = ...
 		if typeof(char) == "Instance" and typeof(origin) == "Vector3" and typeof(beamDir) == "Vector3" then
-			local glowHolder = ClientFX.Part({ Name = "StormBeamGlow", Transparency = 1, Size = Vector3.one, CFrame = CFrame.new(origin) })
-			glowHolder.Parent = ClientFX.Folder()
-			Debris:AddItem(glowHolder, 5)
-			local a0 = Instance.new("Attachment")
-			a0.Position = Vector3.zero
-			a0.Parent = glowHolder
-			local a1 = Instance.new("Attachment")
-			a1.Position = beamDir * 5
-			a1.Parent = glowHolder
-			local pal = ClientFX.Palette(color)
-			local beams = {}
-			for _, info in ipairs({
-				{ w = 1.7, c = ColorSequence.new(color, pal.Dark), t = 0.45 },
-				{ w = 0.6, c = ColorSequence.new(Color3.new(1, 1, 1), pal.Core), t = 0.15 },
-			}) do
-				local beam = Instance.new("Beam")
-				beam.Attachment0 = a0
-				beam.Attachment1 = a1
-				beam.FaceCamera = true
-				beam.LightEmission = 1
-				beam.LightInfluence = 0
-				beam.Segments = 4
-				beam.Width0 = info.w
-				beam.Width1 = info.w * 0.75
-				beam.Color = info.c
-				beam.Transparency = NumberSequence.new(info.t)
-				beam.Parent = glowHolder
-				table.insert(beams, beam)
-			end
+			local bodyFolder = Instance.new("Folder")
+			bodyFolder.Name = "StormLightningBody"
+			bodyFolder.Parent = ClientFX.Folder()
+			local range = typeof(beamRange) == "number" and beamRange or 90
+			local initialEnd = origin + beamDir * range
+			local bodyOuter = newStormTube(bodyFolder, color, 2.6)
+			local bodyCore = newStormTube(bodyFolder, Color3.new(1, 1, 1), 1.05)
+			stormTube(bodyOuter, origin, initialEnd, 2.6)
+			stormTube(bodyCore, origin, initialEnd, 1.05)
 			stormBeams[char] = {
 				origin = origin,
 				dir = beamDir,
-				endPos = origin + beamDir * 10,
+				endPos = initialEnd,
 				color = color,
 				untilT = os.clock() + (typeof(duration) == "number" and duration or 2.4) + 0.15,
 				nextJag = 0,
 				nextImpact = 0,
 				seed = math.random() * 100,
-				glowHolder = glowHolder,
-				a1 = a1,
-				glowOuter = beams[1],
-				glowInner = beams[2],
+				bodyFolder = bodyFolder,
+				bodyOuter = bodyOuter,
+				bodyCore = bodyCore,
 				jag = nil,
 			}
 			ClientFX.Flash(origin, color, 4, 0.25)

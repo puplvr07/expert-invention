@@ -1,8 +1,8 @@
 -- Spellbook (K, or the "Spells" button): choose up to 5 spells to carry.
--- The shield (T) is always available on top of these.
+-- The shield (F) is always available on top of these.
 --
 -- Click a spell to put it in the next free slot; click it again (or click
--- its slot) to take it out. Slot keys: E, R, Q, X, V.
+-- its slot) to take it out. Slot keys: E, R, Q, X, T.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
@@ -75,7 +75,7 @@ corner(window, 8)
 
 local title = text(window, "Spellbook", UDim2.new(1, -40, 0, 34), UDim2.fromOffset(18, 10), 30, true)
 title.TextColor3 = C.GoldBright
-text(window, "Carry up to 5 spells. Your shield (T) is always with you.", UDim2.new(1, -40, 0, 20), UDim2.fromOffset(18, 46), 16)
+text(window, "Carry up to 5 spells. Your shield (F) is always with you.", UDim2.new(1, -40, 0, 20), UDim2.fromOffset(18, 46), 16)
 local closeBtn = Instance.new("TextButton")
 closeBtn.Size = UDim2.fromOffset(30, 30)
 closeBtn.Position = UDim2.new(1, -42, 0, 12)
@@ -118,7 +118,7 @@ for i = 1, Loadout.MAX do
 	slots[i] = { Button = b, Name = name, Bar = bar }
 end
 local shieldNote = text(window, "", UDim2.new(1, -36, 0, 18), UDim2.fromOffset(18, 140), 14)
-shieldNote.Text = "+ Shield [T]    Dodge [C]    Fly [F]    Lock-on [Z]"
+shieldNote.Text = "+ Shield [F]    Dodge [C]    Fly [Ctrl]    Lock-on [Z]"
 shieldNote.TextColor3 = C.ParchmentDark
 
 -- All spells
