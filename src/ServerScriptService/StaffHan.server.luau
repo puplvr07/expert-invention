@@ -543,7 +543,9 @@ local function buildCreatorStaff(color: Color3): (Model, BasePart)
 
 	-- The lantern assembly hangs from this invisible mount. Clients swing the
 	-- "LanternSwing" weld; everything welded to the mount swings with it.
-	local hang = Vector3.new(0.28, 3.1, 0)
+	-- Z -0.5 pushes it a little forward of the shaft so it doesn't sit
+	-- awkwardly inside the curl.
+	local hang = Vector3.new(0.28, 3.08, -0.5)
 	local mount = newPart()
 	mount.Name = "LanternMount"
 	mount.Size = Vector3.one * 0.1
@@ -688,12 +690,21 @@ local function buildCreatorStaff(color: Color3): (Model, BasePart)
 				local copy = e:Clone()
 				copy.Name = "FlameVFX"
 				copy.Enabled = true
-				-- The lantern glass is only ~0.3 studs across: shrink the
-				-- effect way down so it sits inside the lantern
+				-- The lantern glass is only ~0.3 studs across. Force the
+				-- effect into a small contained flame: emit upward from the
+				-- flame part, barely any speed, short life, strong drag, so
+				-- nothing sprays outside the glass.
+				copy.Shape = Enum.ParticleEmitterShape.Box
+				copy.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+				copy.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
+				copy.EmissionDirection = Enum.NormalId.Top
+				copy.SpreadAngle = Vector2.new(14, 14)
 				copy.Rate = math.min(math.max(copy.Rate, 8), 14)
-				copy.Lifetime = NumberRange.new(e.Lifetime.Min * 0.5, e.Lifetime.Max * 0.5)
-				copy.Speed = NumberRange.new(e.Speed.Min * 0.4, e.Speed.Max * 0.4)
-				copy.Acceleration = e.Acceleration * 0.4
+				copy.Lifetime = NumberRange.new(e.Lifetime.Min * 0.35, e.Lifetime.Max * 0.35)
+				copy.Speed = NumberRange.new(0.15, 0.5)
+				copy.Acceleration = Vector3.new(0, 1.2, 0)
+				copy.Drag = 3
+				copy.LockedToPart = false
 				copy.Size = NumberSequence.new((function()
 					local kps = {}
 					for _, kp in ipairs(e.Size.Keypoints) do
