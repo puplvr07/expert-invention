@@ -186,7 +186,7 @@ local function elementAccent(element: string?, pos: Vector3, normal: Vector3, co
 	if element == "Fire" then
 		-- Your Fire Vfx model at the impact, tinted to the bolt's color; the
 		-- sparks are the fallback when the model isn't in the place
-		local used = ClientFX.EmitModel("Fire Vfx", CFrame.lookAt(pos, pos + n), 1.8 * scale, color)
+		local used = ClientFX.EmitModel("Fire Vfx", CFrame.lookAt(pos, pos + n), 2.6 * scale, color)
 		if not used then
 			ClientFX.Sparks(pos, Color3.fromRGB(255, 180, 60), math.floor(14 * scale), 22)
 			ClientFX.Puff(pos, Color3.fromRGB(70, 50, 40), 4, 1.2 * scale)

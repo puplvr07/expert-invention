@@ -1074,15 +1074,16 @@ local function updateLantern(staffRoot: Model?, dt: number, now: number)
 	local uprightLocal = handle.CFrame.Rotation:Inverse() * upright.Rotation
 
 	-- Lean away from the acceleration, worked out in the upright frame so
-	-- "forward" means world-forward. Plus a tiny idle sway.
+	-- "forward" means world-forward. Swing is limited to about 25 degrees
+	-- with strong damping so it settles quickly. Plus a tiny idle sway.
 	local aUpright = upright.Rotation:VectorToObjectSpace(handle.CFrame:VectorToWorldSpace(accel))
-	local tX = math.clamp(-aUpright.Z * 0.0045, -0.6, 0.6) + math.sin(now * 1.35) * 0.02
-	local tZ = math.clamp(aUpright.X * 0.0045, -0.6, 0.6) + math.cos(now * 1.07) * 0.02
-	local stiffness, damping = 26, 4.2
+	local tX = math.clamp(-aUpright.Z * 0.0045, -0.45, 0.45) + math.sin(now * 1.35) * 0.02
+	local tZ = math.clamp(aUpright.X * 0.0045, -0.45, 0.45) + math.cos(now * 1.07) * 0.02
+	local stiffness, damping = 30, 6
 	st.vx += ((tX - st.ax) * stiffness - st.vx * damping) * dt
 	st.vz += ((tZ - st.az) * stiffness - st.vz * damping) * dt
-	st.ax = math.clamp(st.ax + st.vx * dt, -0.9, 0.9)
-	st.az = math.clamp(st.az + st.vz * dt, -0.9, 0.9)
+	st.ax = math.clamp(st.ax + st.vx * dt, -0.5, 0.5)
+	st.az = math.clamp(st.az + st.vz * dt, -0.5, 0.5)
 	st.weld.C0 = CFrame.new(st.rest.Position) * uprightLocal * CFrame.Angles(st.ax, 0, st.az)
 end
 
