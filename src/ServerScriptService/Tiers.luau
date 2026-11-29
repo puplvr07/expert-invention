@@ -23,7 +23,7 @@ Tiers.CREATOR_IDS = {}
 Tiers.Data = {
 	Apprentice = { MaxMana = 500, DamageMult = 1, Staff = "Wood", Exclusive = false },
 	Archmage = { MaxMana = 1000, DamageMult = 2, Staff = "Moon", Exclusive = false },
-	Creator = { MaxMana = 5000, DamageMult = 2, Staff = "Moon", Exclusive = true },
+	Creator = { MaxMana = 5000, DamageMult = 2, Staff = "Creator", Exclusive = true },
 }
 
 function Tiers.IsCreator(player: Player): boolean

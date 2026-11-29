@@ -484,6 +484,182 @@ local function buildWoodenStaff(color: Color3): (Model, BasePart)
 	return model, root
 end
 
+-- Creator staff: a crooked, gnarled branch that coils into an open spiral at
+-- the top. An iron lantern hangs in the curl with an orange flame burning
+-- inside it, and spells come out of the lantern (StaffHead).
+local function buildCreatorStaff(color: Color3): (Model, BasePart)
+	local model = Instance.new("Model")
+	model.Name = "Staff"
+	local root = newPart()
+	root.Name = "StaffHandle"
+	root.Size = Vector3.one * 0.2
+	root.Transparency = 1
+	root.CFrame = CFrame.new()
+	root.Parent = model
+	model.PrimaryPart = root
+
+	local WOOD = Color3.fromRGB(96, 66, 40)
+	local WOOD_DARK = Color3.fromRGB(63, 42, 25)
+	local TWINE = Color3.fromRGB(150, 118, 82)
+	local IRON = Color3.fromRGB(58, 60, 66)
+	local PANE = Color3.fromRGB(210, 225, 235)
+	local FLAME = Color3.fromRGB(255, 140, 44)
+
+	local function add(part: BasePart, cf: CFrame, c: Color3, material: Enum.Material)
+		part.CFrame = cf
+		part.Color = c
+		part.Material = material
+		local w = Instance.new("Weld")
+		w.Part0 = root
+		w.Part1 = part
+		w.C0 = cf
+		w.Parent = part
+		part.Parent = model
+		return part
+	end
+	local function segment(p0: Vector3, p1: Vector3, d: number, c: Color3)
+		local p = newPart()
+		p.Shape = Enum.PartType.Cylinder
+		local len = (p1 - p0).Magnitude
+		p.Size = Vector3.new(len + d * 0.3, d, d)
+		local x = (p1 - p0).Unit
+		local y = Vector3.zAxis:Cross(x)
+		if y.Magnitude < 1e-3 then
+			y = Vector3.xAxis:Cross(x)
+		end
+		return add(p, CFrame.fromMatrix((p0 + p1) / 2, x, y.Unit), c, Enum.Material.Wood)
+	end
+	local function knot(pos: Vector3, size: number)
+		local p = newPart()
+		p.Size = Vector3.new(size, size * 0.8, size)
+		local mesh = Instance.new("SpecialMesh")
+		mesh.MeshType = Enum.MeshType.Sphere
+		mesh.Parent = p
+		return add(p, CFrame.new(pos), WOOD_DARK, Enum.Material.Wood)
+	end
+
+	-- Crooked, tapering shaft with a bit more attitude than the apprentice's
+	local points = {}
+	for i = 0, 12 do
+		local t = i / 12
+		local y = -3.1 + t * 5.7
+		local wobble = Vector3.new(math.sin(t * 7.2) * 0.09, 0, math.cos(t * 5.7) * 0.07)
+		table.insert(points, Vector3.new(0, y, 0) + wobble)
+	end
+	for i = 1, #points - 1 do
+		local t = i / #points
+		segment(points[i], points[i + 1], 0.3 - t * 0.08, (i % 3 == 0) and WOOD_DARK or WOOD)
+	end
+	knot(points[3] + Vector3.new(0.14, 0, 0), 0.22)
+	knot(points[8] + Vector3.new(-0.12, 0, 0.06), 0.18)
+	segment(points[6], points[6] + Vector3.new(-0.3, 0.4, 0), 0.06, WOOD)
+	segment(points[9], points[9] + Vector3.new(0.28, 0.35, 0), 0.05, WOOD)
+	-- Leather-and-twine wraps on the grip
+	for y = -1.45, -0.55, 0.18 do
+		local p = newPart()
+		p.Shape = Enum.PartType.Cylinder
+		p.Size = Vector3.new(0.06, 0.36, 0.36)
+		add(p, CFrame.new(0, y, 0) * CFrame.Angles(0.15, 0, math.pi / 2), (y * 100 % 2 < 1) and TWINE or WOOD_DARK, Enum.Material.Fabric)
+	end
+
+	-- The top bends over and coils into an open spiral (drawn in the XY
+	-- plane), about one and a quarter turns tightening inward
+	local top = points[#points]
+	local spiral = {}
+	for i = 0, 14 do
+		local t = i / 14
+		local a = math.rad(200) + t * 1.25 * math.pi * 2
+		local r = 0.5 - t * 0.32
+		table.insert(spiral, Vector3.new(0.42 + math.cos(a) * r, 2.95 + math.sin(a) * r, 0))
+	end
+	segment(top, spiral[1], 0.15, WOOD)
+	for i = 1, #spiral - 1 do
+		segment(spiral[i], spiral[i + 1], 0.11, (i % 2 == 0) and WOOD_DARK or WOOD)
+	end
+	knot(top + Vector3.new(0, 0.05, 0), 0.16)
+
+	-- The lantern hangs from a little ring inside the curl
+	local hang = Vector3.new(0.42, 2.62, 0)
+	segment(spiral[#spiral], hang + Vector3.new(0, 0.04, 0), 0.045, IRON)
+	local ring = newPart()
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Size = Vector3.new(0.1, 0.11, 0.11)
+	add(ring, CFrame.new(hang) * CFrame.Angles(0, 0, math.pi / 2), IRON, Enum.Material.Metal)
+	local cap = newPart()
+	cap.Shape = Enum.PartType.Cylinder
+	cap.Size = Vector3.new(0.09, 0.32, 0.32)
+	add(cap, CFrame.new(hang - Vector3.new(0, 0.13, 0)) * CFrame.Angles(0, 0, math.pi / 2), IRON, Enum.Material.Metal)
+	-- Four splayed corner posts from the cap rim down to the base rim
+	local capC = hang - Vector3.new(0, 0.17, 0)
+	local baseC = hang - Vector3.new(0, 0.62, 0)
+	for i = 0, 3 do
+		local a = math.rad(45 + i * 90)
+		local rimTop = capC + Vector3.new(math.cos(a) * 0.11, 0, math.sin(a) * 0.11)
+		local rimBottom = baseC + Vector3.new(math.cos(a) * 0.17, 0, math.sin(a) * 0.17)
+		segment(rimTop, rimBottom, 0.045, IRON)
+	end
+	-- Glass panes and the base tray
+	local glass = newPart()
+	glass.Size = Vector3.new(0.3, 0.42, 0.3)
+	add(glass, CFrame.new(hang - Vector3.new(0, 0.39, 0)), PANE, Enum.Material.Glass).Transparency = 0.55
+	local base = newPart()
+	base.Shape = Enum.PartType.Cylinder
+	base.Size = Vector3.new(0.08, 0.38, 0.38)
+	add(base, CFrame.new(hang - Vector3.new(0, 0.66, 0)) * CFrame.Angles(0, 0, math.pi / 2), IRON, Enum.Material.Metal)
+
+	-- The orange flame itself. "Flame" holds the visible fire and its own
+	-- warm light; the invisible "StaffHead" just marks where spells come out.
+	local flamePos = hang - Vector3.new(0, 0.44, 0)
+	local flame = newPart()
+	flame.Name = "Flame"
+	flame.Shape = Enum.PartType.Ball
+	flame.Size = Vector3.new(0.18, 0.26, 0.18)
+	local fm = Instance.new("SpecialMesh")
+	fm.MeshType = Enum.MeshType.Sphere
+	fm.Parent = flame
+	add(flame, CFrame.new(flamePos), FLAME, Enum.Material.Neon)
+	local fire = Instance.new("Fire")
+	fire.Name = "Fire"
+	fire.Color = FLAME
+	fire.SecondaryColor = Color3.fromRGB(255, 225, 150)
+	fire.Size = 2
+	fire.Heat = 8
+	fire.Parent = flame
+	local flameLight = Instance.new("PointLight")
+	flameLight.Name = "FlameLight"
+	flameLight.Color = FLAME
+	flameLight.Range = 7
+	flameLight.Brightness = 1.3
+	flameLight.Shadows = false
+	flameLight.Parent = flame
+
+	local head = newPart()
+	head.Name = "StaffHead"
+	head.Size = Vector3.one * 0.2
+	head.Transparency = 1
+	-- A dead light so addStaffExtras doesn't add a magic-colored one over the
+	-- flame's warm glow
+	local blocker = Instance.new("PointLight")
+	blocker.Brightness = 0
+	blocker.Range = 0
+	blocker.Parent = head
+	add(head, CFrame.new(flamePos + Vector3.new(0, 0.12, 0)), FLAME, Enum.Material.Neon)
+
+	-- The flame breathes: light and fire wobble on their own rhythm
+	task.spawn(function()
+		local rng = Random.new()
+		while model.Parent do
+			flameLight.Brightness = 1.1 + rng:NextNumber(0, 0.5)
+			flameLight.Range = 6.5 + rng:NextNumber(0, 1.2)
+			fire.Size = 1.8 + rng:NextNumber(0, 0.5)
+			task.wait(0.09 + rng:NextNumber(0, 0.08))
+		end
+	end)
+
+	addStaffExtras(model, root, head, color, 6.6, -0.3)
+	return model, root
+end
+
 -- Wraps a ReplicatedStorage.StaffModel so it works like the built-in staff.
 local function buildCustomStaff(template: Model, color: Color3): (Model?, BasePart?)
 	local clone = template:Clone()
@@ -539,7 +715,7 @@ local function applyColor(model: Model, color: Color3)
 	for _, d in ipairs(model:GetDescendants()) do
 		if d:IsA("BasePart") and (d.Name == "StaffHead" or d.Name == "StaffHalo" or d.Name == "Gem") then
 			d.Color = color
-		elseif d:IsA("PointLight") then
+		elseif d:IsA("PointLight") and d.Name ~= "FlameLight" then
 			d.Color = color
 		elseif d:IsA("Trail") then
 			d.Color = ColorSequence.new(Color3.new(1, 1, 1), color)
@@ -554,11 +730,14 @@ local function applyColor(model: Model, color: Color3)
 end
 
 -- Builds a staff and mounts it on `character`'s root part.
--- kind: "Moon" (Archmage: creator / gamepass) or "Wood" (everyone else)
+-- kind: "Creator" (the lantern staff, you only), "Moon" (Archmage gamepass)
+-- or "Wood" (everyone else)
 local function mountStaff(character: Model, root: BasePart, color: Color3, equipped: boolean, kind: string?): Model
 	local model, staffRoot
 	if kind == "Wood" then
 		model, staffRoot = buildWoodenStaff(color)
+	elseif kind == "Creator" then
+		model, staffRoot = buildCreatorStaff(color)
 	else
 		local template = ReplicatedStorage:FindFirstChild("StaffModel")
 		if template and template:IsA("Model") then
