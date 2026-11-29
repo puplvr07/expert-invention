@@ -25,6 +25,8 @@ Loadout.Spells = {
 		Desc = "Hold to picture the cut, let go to slice through anything in line. Longer focus, longer reach." },
 	{ Id = "SteelPetals", Name = "Steel Petals", Element = "Steel",
 		Desc = "Tap: petals swarm your target as steel blades. Hold: gather a spinning petal storm, let go to blast it." },
+	{ Id = "Storm", Name = "Lightning Storm", Element = "Lightning",
+		Desc = "Channel a steady beam of power: numerous bolts of lightning burst out in every direction from your staff." },
 	{ Id = "BloodTendrils", Name = "Blood Tendrils", Element = "Blood",
 		Desc = "Hold to raise three tendrils of blood that seize enemies and pin them to walls or the ground. Costs a little health." },
 	{ Id = "Golem", Name = "Earth Golem", Element = "Earth", Exclusive = true,

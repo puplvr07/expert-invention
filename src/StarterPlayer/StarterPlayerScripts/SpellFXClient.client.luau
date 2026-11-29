@@ -678,6 +678,13 @@ local function zoltraak(startPos: Vector3, endPos: Vector3, color: Color3, kind:
 	end
 	layer(11, ColorSequence.new(color, pal.Dark), 0.88, LIFE * 1.2)
 	layer(5.5, ColorSequence.new(color, pal.Core), 0.3, LIFE, "rbxasset://textures/particles/fire_main.dds", -10)
+	-- Arcane is white with blue and pink undertones: two thin tinted
+	-- layers hugging the white core
+	local h0, sat0 = color:ToHSV()
+	if sat0 < 0.2 then
+		layer(2.6, ColorSequence.new(Color3.fromRGB(150, 190, 255)), 0.2, LIFE)
+		layer(1.7, ColorSequence.new(Color3.fromRGB(255, 170, 215)), 0.28, LIFE, nil, 12)
+	end
 
 	-- Rings racing down the beam
 	local ringCount = math.clamp(math.floor(len / 8), 3, 12)
@@ -716,8 +723,10 @@ local function zoltraak(startPos: Vector3, endPos: Vector3, color: Color3, kind:
 	-- Impact: bigger than a bolt hit
 	local impactKind = kind == "Body" and "Body" or (kind == "Shield" and "Shield" or "World")
 	impact(impactKind, endPos, -dir, color, 1.6, model, 0, mine)
-	-- The place's own lightning and star-burst effects at the impact
-	ClientFX.PlayTemplate("LightningImpact", CFrame.new(endPos), 0.25, nil, color)
+	-- Arcane flare at the impact: a white pop with blue and pink undertones
+	ClientFX.Flash(endPos, Color3.new(1, 1, 1), 9, 0.35)
+	ClientFX.Ring(CFrame.lookAt(endPos, endPos - dir), Color3.fromRGB(160, 200, 255), 10, 0.4)
+	ClientFX.Ring(CFrame.lookAt(endPos, endPos - dir), Color3.fromRGB(255, 175, 220), 7, 0.35, 0.06)
 	ClientFX.Flash(endPos, color, 10, 0.4)
 	ClientFX.Ring(CFrame.lookAt(endPos, endPos - dir), color, 12, 0.45)
 
@@ -725,6 +734,84 @@ local function zoltraak(startPos: Vector3, endPos: Vector3, color: Color3, kind:
 	play("ZoltraakImpact", endPos, nil, mine)
 	shakeIfNear(startPos, 0.8, 35)
 	shakeIfNear(endPos, 0.5, 30)
+end
+
+-- One jagged polyline of lightning: a white core in purple glow layers,
+-- drawn as short face-camera Beam segments, quickly shrinking away.
+local function lightningLine(parent: Part, pts: { Vector3 }, color: Color3, width: number, life: number)
+	local pal = ClientFX.Palette(color)
+	for i = 1, #pts - 1 do
+		local a0 = Instance.new("Attachment")
+		a0.Position = pts[i]
+		a0.Parent = parent
+		local a1 = Instance.new("Attachment")
+		a1.Position = pts[i + 1]
+		a1.Parent = parent
+		for _, info in ipairs({
+			{ w = width, c = ColorSequence.new(Color3.new(1, 1, 1)), t = 0 },
+			{ w = width * 2.6, c = ColorSequence.new(pal.Core, color), t = 0.25 },
+			{ w = width * 4.5, c = ColorSequence.new(color, pal.Dark), t = 0.7 },
+		}) do
+			local beam = Instance.new("Beam")
+			beam.Attachment0 = a0
+			beam.Attachment1 = a1
+			beam.Width0 = info.w
+			beam.Width1 = info.w * 0.85
+			beam.FaceCamera = true
+			beam.LightEmission = 1
+			beam.LightInfluence = 0
+			beam.Segments = 2
+			beam.Color = info.c
+			beam.Transparency = NumberSequence.new(info.t)
+			beam.Parent = parent
+			ClientFX.Tween(beam, life, { Width0 = 0, Width1 = 0 }, Enum.EasingStyle.Quart)
+		end
+	end
+end
+
+-- A jagged bolt of purple lightning from `from` to `to`, sometimes forking,
+-- with a thunder crack and small impact pops.
+local function stormBolt(from: Vector3, to: Vector3, color: Color3, hitKind: string?, model: Instance?)
+	local span = to - from
+	local len = span.Magnitude
+	if len < 1 then
+		return
+	end
+	local holder = ClientFX.Part({
+		Name = "StormBolt",
+		Transparency = 1,
+		Size = Vector3.one,
+		CFrame = CFrame.new(0, 0, 0),
+	})
+	holder.Parent = ClientFX.Folder()
+	Debris:AddItem(holder, 0.5)
+	local side = Vector3.yAxis:Cross(span).Unit
+	if side.Magnitude < 0.01 then
+		side = Vector3.xAxis
+	end
+	local up = span.Unit:Cross(side)
+	local amp = math.min(len * 0.09, 4)
+	local pts = { from }
+	for i = 1, 6 do
+		local t = i / 7
+		table.insert(pts, from + span * t + (side * (math.random() - 0.5) * 2 + up * (math.random() - 0.5) * 2) * amp)
+	end
+	table.insert(pts, to)
+	lightningLine(holder, pts, color, 0.28, 0.22)
+	-- A fork off one of the joints, sometimes
+	if math.random() < 0.55 then
+		local fi = math.random(2, 5)
+		local forkEnd = pts[fi] + side * (math.random() - 0.5) * 10
+			+ Vector3.new(0, -2 - math.random() * 5, 0) + span.Unit * 3
+		lightningLine(holder, { pts[fi], (pts[fi] + forkEnd) / 2 + up * (math.random() - 0.5) * 2, forkEnd }, color, 0.16, 0.18)
+	end
+	ClientFX.Flash(from, color, 3.5, 0.18)
+	ClientFX.Flash(to, color, 4.5, 0.2)
+	ClientFX.Streaks(to, span.Unit, color, 8, 60, 34)
+	if hitKind == "Body" and model then
+		ClientFX.HitHighlight(model, color)
+	end
+	ClientFX.Sound("rbxassetid://2248511", (from + to) / 2, 0.22, 1.4 + math.random() * 0.5, 1)
 end
 
 ------------------------------------------------------------ barrage circles
@@ -949,6 +1036,11 @@ spellFxEvent.OnClientEvent:Connect(function(kind, ...)
 	elseif kind == "Zoltraak" then
 		local startPos, endPos, color, hitKind, model, widthScale = ...
 		zoltraak(startPos, endPos, color, hitKind, model, widthScale)
+	elseif kind == "StormBolt" then
+		local from, to, color, hitKind, model = ...
+		if typeof(from) == "Vector3" and typeof(to) == "Vector3" then
+			stormBolt(from, to, color, hitKind, model)
+		end
 	elseif kind == "Circle" then
 		local cf, color, size, life, style, charge = ...
 		if typeof(cf) == "CFrame" then

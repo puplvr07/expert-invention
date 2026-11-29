@@ -10,22 +10,25 @@ local Elements = {}
 
 Elements.Colors = {
 	Fire = Color3.fromRGB(255, 112, 36),
-	Lightning = Color3.fromRGB(255, 224, 90),
+	Lightning = Color3.fromRGB(168, 84, 255),
 	Water = Color3.fromRGB(56, 150, 255),
 	Earth = Color3.fromRGB(214, 150, 70),
 	Ice = Color3.fromRGB(150, 222, 255),
 	Wind = Color3.fromRGB(205, 255, 232),
 	Steel = Color3.fromRGB(214, 220, 232),
 	Blood = Color3.fromRGB(140, 6, 12),
-	Arcane = Color3.fromRGB(160, 120, 255),
+	-- Arcane reads as white with blue and pink undertones (the undertones
+	-- are drawn by the Zoltraak visuals themselves)
+	Arcane = Color3.fromRGB(236, 238, 255),
 }
 
 -- Which element each spell uses
 Elements.Spell = {
 	Bolt = "Fire",
 	Barrage = "Fire",
-	Zoltraak = "Lightning",
+	Zoltraak = "Arcane",
 	Volley = "Lightning",
+	Storm = "Lightning",
 	Spirits = "Water",
 	Telekinesis = "Earth",
 	Golem = "Earth",

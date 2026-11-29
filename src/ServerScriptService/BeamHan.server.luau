@@ -115,7 +115,7 @@ local function fireLine(caster, character: Model, origin: Vector3, dir: Vector3,
 			local model = result.Instance:FindFirstAncestorOfClass("Model")
 			local humanoid = model and model:FindFirstChildOfClass("Humanoid")
 			if humanoid and humanoid.Health > 0 then
-				Combat.Damage(model, damage, caster, { Kind = "Lightning", Part = result.Instance })
+				Combat.Damage(model, damage, caster, { Kind = "Arcane", Part = result.Instance })
 				kind, hitModel = "Body", model
 			end
 		end
@@ -144,7 +144,7 @@ local function zoltraak(caster, character: Model, rootPart: BasePart, aimAt: Vec
 
 	local color = colorOf(caster)
 	local animToken = StaffAnim.Play(character, StaffAnim.CastMove(character, "Zoltraak"), aimAt)
-	local circleToken = StaffAnim.SetCircle(character, "Beam", ZOLTRAAK_CIRCLE)
+	local circleToken = StaffAnim.SetCircle(character, "Beam", ZOLTRAAK_CIRCLE, "Arcane")
 	SpellFX.StaffGlow(character, 5, 0.5)
 
 	task.wait(ZOLTRAAK_FIRE_AT)
@@ -359,7 +359,7 @@ local function startClash(a, b)
 		freeze(me, true)
 		local otherRoot = rootOf(other)
 		clash.Anims[me] = StaffAnim.Play(me.Character, StaffAnim.CastMove(me.Character, "Channel"), otherRoot and otherRoot.Position)
-		clash.Circles[me] = StaffAnim.SetCircle(me.Character, "Beam", CLASH_CIRCLE)
+		clash.Circles[me] = StaffAnim.SetCircle(me.Character, "Beam", CLASH_CIRCLE, "Arcane")
 	end
 	fxEvent:FireAllClients("ClashStart", clash.Id, a.Character, b.Character, colorOf(a), colorOf(b))
 	prompt(clash, a)
