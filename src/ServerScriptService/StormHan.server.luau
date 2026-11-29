@@ -93,7 +93,7 @@ local function handle(player, actionOrAim, updatedAim)
 	local circleToken = StaffAnim.SetCircle(char, "Beam", CIRCLE_SIZE, "Lightning", CIRCLE_FORWARD_OFFSET)
 	SpellFX.StaffGlow(char, 5, 0.6)
 
-	local origin = StaffAnim.GetTip(char) or StaffAnim.GetCirclePoint(char) or Staff.GetCastPosition(char)
+	local origin = StaffAnim.GetCirclePoint(char) or StaffAnim.GetTip(char) or Staff.GetCastPosition(char)
 	local dir = rootPart.CFrame.LookVector
 	if typeof(aimAt) == "Vector3" and aimAt == aimAt then
 		local d = aimAt - origin
@@ -129,7 +129,7 @@ local function handle(player, actionOrAim, updatedAim)
 		if os.clock() - startTime >= CHANNEL_TIME then
 			break
 		end
-		origin = StaffAnim.GetTip(char) or StaffAnim.GetCirclePoint(char) or Staff.GetCastPosition(char)
+		origin = StaffAnim.GetCirclePoint(char) or StaffAnim.GetTip(char) or Staff.GetCastPosition(char)
 		if validAim(channel.Aim) then
 			local toAim = channel.Aim - origin
 			if toAim.Magnitude > 2 then

@@ -955,7 +955,9 @@ local stormBeams: { [Model]: any } = {}
 -- Keep Storm close to the width of one full-size Zoltraak stroke.
 local STORM_BEAM_DIAMETER = 2.2
 local STORM_CORE_RATIO = 0.43
-local STORM_FORK_RATIO = 0.45
+local STORM_FILL_RATIO = 0.72
+local STORM_FILL_COLOR = Color3.fromRGB(207, 160, 255)
+local STORM_FORK_RATIO = 0.28
 local STORM_TURN_SMOOTHING = 30
 local STORM_TUBE_POOL_CAP = 80
 local STORM_INTERPOLATION_TIME = 0.12
@@ -1050,11 +1052,13 @@ local function solidStormStroke(st: any, points: { Vector3 }, color: Color3, dia
 		local width = math.max(0.04, diameter * (0.8 + math.random() * 0.4) * envelope)
 		local glow = stormTubeFor(st, color, 0.72)
 		local shell = stormTubeFor(st, color, 0.04)
+		local fill = stormTubeFor(st, STORM_FILL_COLOR, 0.02)
 		local core = stormTubeFor(st, pal.Core:Lerp(Color3.new(1, 1, 1), 0.8), 0)
-		if glow and shell and core then
+		if glow and shell and fill and core then
 			stormTube(glow, a, b, width * 1.6, 0.72)
 			stormTube(shell, a, b, width, 0.04)
-			stormTube(core, a, b, width * STORM_CORE_RATIO, 0)
+			stormTube(fill, a, b, width * STORM_FILL_RATIO, 0.02)
+			stormTube(core, a, b, width * STORM_CORE_RATIO * 0.72, 0)
 		end
 	end
 end
@@ -1096,8 +1100,8 @@ RunService.Heartbeat:Connect(function(dt)
 		end
 	end
 	for char, st in pairs(stormBeams) do
-		local tip = StaffAnim.GetTip(char)
-		local origin = tip or st.origin
+		local circlePoint = StaffAnim.GetCirclePoint(char)
+		local origin = circlePoint or st.origin
 		st.origin = origin
 		local localCaster = char == localPlayer.Character
 		if localCaster then
@@ -1142,7 +1146,7 @@ RunService.Heartbeat:Connect(function(dt)
 				local envelope = stormEnvelope(st, now)
 				solidStormStroke(st, pts, st.color, STORM_BEAM_DIAMETER, envelope)
 				-- Numerous forks peel off in sharp, offset arcs.
-				local forkCount = math.random(5, 8)
+				local forkCount = math.random(4, 6)
 				for _ = 1, forkCount do
 					local fi = math.random(2, #pts - 1)
 					local sign = math.random() < 0.5 and -1 or 1
