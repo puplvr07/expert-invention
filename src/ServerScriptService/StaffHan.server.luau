@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local StaffAnim = require(ReplicatedStorage:WaitForChild("StaffAnim"))
 local Staff = require(ReplicatedStorage:WaitForChild("Staff"))
+local VFXColorizer = require(ReplicatedStorage:WaitForChild("VFXColorizer"))
 
 local equipEvent = ReplicatedStorage:FindFirstChild("StaffEquipEv")
 if not equipEvent then
@@ -506,9 +507,6 @@ local function buildCreatorStaff(color: Color3): (Model, BasePart)
 	local TWINE = Color3.fromRGB(150, 118, 82)
 	local IRON = Color3.fromRGB(58, 60, 66)
 	local PANE = Color3.fromRGB(210, 225, 235)
-	local h, s, v = color:ToHSV()
-	local CORE = Color3.fromHSV(h, s * 0.3, 1)
-	local DARK = Color3.fromHSV(h, math.min(1, s * 1.2), v * 0.45)
 
 	local function add(part: BasePart, cf: CFrame, c: Color3, material: Enum.Material)
 		part.CFrame = cf
@@ -676,46 +674,34 @@ local function buildCreatorStaff(color: Color3): (Model, BasePart)
 	fm.MeshType = Enum.MeshType.Sphere
 	fm.Parent = flame
 	addHang(flame, CFrame.new(flamePos), color:Lerp(Color3.new(1, 1, 1), 0.25), Enum.Material.Neon)
-	local fire = Instance.new("ParticleEmitter")
-	fire.Name = "FlameFX"
-	fire.Texture = "rbxasset://textures/particles/fire_main.dds"
-	fire.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, CORE),
-		ColorSequenceKeypoint.new(0.45, color),
-		ColorSequenceKeypoint.new(1, DARK),
-	})
-	fire.LightEmission = 1
-	fire.LightInfluence = 0
-	fire.Rate = 34
-	fire.Lifetime = NumberRange.new(0.2, 0.45)
-	fire.Speed = NumberRange.new(1.2, 2.6)
-	fire.SpreadAngle = Vector2.new(16, 16)
-	fire.Acceleration = Vector3.new(0, 4.5, 0)
-	fire.RotSpeed = NumberRange.new(-140, 140)
-	fire.Rotation = NumberRange.new(0, 360)
-	fire.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.42),
-		NumberSequenceKeypoint.new(0.3, 0.5),
-		NumberSequenceKeypoint.new(1, 0.05),
-	})
-	fire.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.25),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	fire.Parent = flame
-	local sparks = Instance.new("ParticleEmitter")
-	sparks.Name = "Embers"
-	sparks.Color = ColorSequence.new(CORE, color)
-	sparks.LightEmission = 1
-	sparks.LightInfluence = 0
-	sparks.Rate = 6
-	sparks.Lifetime = NumberRange.new(0.7, 1.2)
-	sparks.Speed = NumberRange.new(0.8, 1.8)
-	sparks.SpreadAngle = Vector2.new(180, 180)
-	sparks.Drag = 1.5
-	sparks.Acceleration = Vector3.new(0, 2.5, 0)
-	sparks.Size = NumberSequence.new(0.1, 0)
-	sparks.Parent = flame
+	-- Your Fire Vfx model (gathered into ReplicatedStorage.SpellModels) IS
+	-- the flame: its emitters are cloned onto the flame part and tinted to
+	-- the caster's magic color by VFXColorizer.
+	local models = game:GetService("ReplicatedStorage"):FindFirstChild("SpellModels")
+	local fireTemplate = models and models:FindFirstChild("Fire Vfx")
+	if not fireTemplate then
+		fireTemplate = game:GetService("ReplicatedStorage"):FindFirstChild("Fire Vfx")
+	end
+	if fireTemplate then
+		for _, e in ipairs(fireTemplate:GetDescendants()) do
+			if e:IsA("ParticleEmitter") then
+				local copy = e:Clone()
+				copy.Name = "FlameVFX"
+				copy.Enabled = true
+				copy.Rate = math.max(copy.Rate, 20)
+				copy.Size = NumberSequence.new((function()
+					local kps = {}
+					for _, kp in ipairs(e.Size.Keypoints) do
+						table.insert(kps, NumberSequenceKeypoint.new(kp.Time, kp.Value * 0.5, kp.Envelope * 0.5))
+					end
+					return kps
+				end)())
+				copy.Parent = flame
+			end
+		end
+		flame:SetAttribute("MagicTinted", true)
+		VFXColorizer.Apply(flame, color)
+	end
 	local flameLight = Instance.new("PointLight")
 	flameLight.Name = "FlameLight"
 	flameLight.Color = color
@@ -812,17 +798,16 @@ local function applyColor(model: Model, color: Color3)
 		elseif d:IsA("ParticleEmitter") then
 			if d.Name == "Materialize" then
 				d.Color = ColorSequence.new(Color3.new(1, 1, 1), color)
-			elseif d.Name == "FlameFX" then
-				local h, s, v = color:ToHSV()
-				d.Color = ColorSequence.new({
-					ColorSequenceKeypoint.new(0, Color3.fromHSV(h, s * 0.3, 1)),
-					ColorSequenceKeypoint.new(0.45, color),
-					ColorSequenceKeypoint.new(1, Color3.fromHSV(h, math.min(1, s * 1.2), v * 0.45)),
-				})
+			elseif d.Name == "FlameVFX" then
+				-- tinted as a group below, so the layers keep their roles
 			else
 				d.Color = ColorSequence.new(color)
 			end
 		end
+	end
+	local flamePart = model:FindFirstChild("Flame", true)
+	if flamePart and flamePart:IsA("BasePart") and flamePart:GetAttribute("MagicTinted") then
+		VFXColorizer.Apply(flamePart, color)
 	end
 end
 

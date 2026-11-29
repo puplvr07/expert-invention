@@ -184,8 +184,13 @@ end
 local function elementAccent(element: string?, pos: Vector3, normal: Vector3, color: Color3, scale: number)
 	local n = normal.Magnitude > 0.1 and normal.Unit or Vector3.yAxis
 	if element == "Fire" then
-		ClientFX.Sparks(pos, Color3.fromRGB(255, 180, 60), math.floor(14 * scale), 22)
-		ClientFX.Puff(pos, Color3.fromRGB(70, 50, 40), 4, 1.2 * scale)
+		-- Your Fire Vfx model at the impact, tinted to the bolt's color; the
+		-- sparks are the fallback when the model isn't in the place
+		local used = ClientFX.EmitModel("Fire Vfx", CFrame.lookAt(pos, pos + n), 0.9 * scale, color)
+		if not used then
+			ClientFX.Sparks(pos, Color3.fromRGB(255, 180, 60), math.floor(14 * scale), 22)
+			ClientFX.Puff(pos, Color3.fromRGB(70, 50, 40), 4, 1.2 * scale)
+		end
 	elseif element == "Water" then
 		-- Droplets fly out and fall, plus your "water vfx" bubbles if you have them
 		ClientFX.Droplets(pos, color, math.floor(20 * scale + 4), 16, scale)

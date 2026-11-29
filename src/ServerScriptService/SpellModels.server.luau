@@ -13,6 +13,7 @@ local NAMES = {
 	"Blood-01", "Blood-02", "Blood-Punch-01", -- blood effects (Blood Tendrils, severed limbs)
 	-- ("water vfx" - Water Spirits, water orbs, splashes - is found further down)
 	"Water-01", "Water-02", "Splash-01", -- older water effects: no longer used, just tidied away
+	"Fire Vfx", -- fire effect model (creator staff flame, fire bolt impacts)
 	"Shield-Break-01", "ForceField-Break-01", -- shatter effects (ice impacts)
 	"Charge-01", "Wind-01", -- gathering / gusts (Steel Petals charge and blast)
 	"IceExplosion", "PetalExplosion", -- explosion effects (rename yours to these to use them)
