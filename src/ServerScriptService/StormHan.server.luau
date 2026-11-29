@@ -99,12 +99,12 @@ local function handle(player, actionOrAim, updatedAim)
 		end
 	end
 
-	-- A low electric hum while the beam channels
+	-- Repeating thunderbolt crackle while the storm channels.
 	local hum = Instance.new("Sound")
-	hum.Name = "StormHum"
-	hum.SoundId = "rbxassetid://84986266888002" -- short electrical crackling loop
-	hum.Volume = 0.45
-	hum.PlaybackSpeed = 1
+	hum.Name = "StormLightningCrackle"
+	hum.SoundId = "rbxassetid://112601622500056" -- Creator Store: thunderbolt
+	hum.Volume = 0.38
+	hum.PlaybackSpeed = 1.08
 	hum.Looped = true
 	hum.RollOffMode = Enum.RollOffMode.InverseTapered
 	hum.RollOffMinDistance = 40
@@ -141,7 +141,7 @@ local function handle(player, actionOrAim, updatedAim)
 				end
 			end
 		end
-		fxEvent:FireAllClients("StormBeamTick", char, origin, endPos)
+		fxEvent:FireAllClients("StormBeamTick", char, origin, endPos, result ~= nil)
 	end
 
 	fxEvent:FireAllClients("StormBeamEnd", char)
