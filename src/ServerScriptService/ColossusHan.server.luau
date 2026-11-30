@@ -129,42 +129,34 @@ local function ignoreList(): { Instance }
 	return list
 end
 
--- The sleeping form: a great mossy boulder sunk into the field
+-- The sleeping form is the Colossus's own head, partly buried in the field.
 local function makeBoulder()
 	if boulder then
 		boulder:Destroy()
 	end
 	local m = Instance.new("Model")
 	m.Name = "Strange Boulder"
-	local size = 6.5 * scale
 	local gy = groundY(home.X, home.Z, ignoreList())
-	local rng = Random.new(7)
-	local function rock(s: Vector3, offset: Vector3, mat: Enum.Material, color: Color3)
+	local face = CFrame.lookAt(Vector3.new(home.X, gy, home.Z), Vector3.new(home.X, gy, home.Z) + Vector3.zAxis)
+	local function rock(name: string, s: Vector3, offset: Vector3, mat: Enum.Material, color: Color3)
 		local p = Instance.new("Part")
-		p.Shape = Enum.PartType.Ball
+		p.Name = name
+		p.Shape = Enum.PartType.Block
 		p.Size = s
 		p.Material = mat
 		p.Color = color
 		p.Anchored = true
-		p.CFrame = CFrame.new(Vector3.new(home.X, gy, home.Z) + offset) * CFrame.Angles(rng:NextNumber(0, 6), rng:NextNumber(0, 6), 0)
+		p.CanCollide = false
+		p.CanTouch = false
+		p.CFrame = face * CFrame.new(offset)
 		p.Parent = m
 		return p
 	end
-	rock(Vector3.new(size * 1.3, size, size * 1.15), Vector3.new(0, size * 0.18, 0), Enum.Material.Rock, STONE)
-	rock(Vector3.new(size * 0.8, size * 0.65, size * 0.7), Vector3.new(size * 0.45, size * 0.05, size * 0.2), Enum.Material.Slate, STONE:Lerp(Color3.new(0, 0, 0), 0.1))
-	rock(Vector3.new(size * 0.7, size * 0.55, size * 0.8), Vector3.new(-size * 0.4, 0, -size * 0.3), Enum.Material.Rock, STONE:Lerp(Color3.new(1, 1, 1), 0.05))
-	rock(Vector3.new(size * 1.05, size * 0.25, size * 0.95), Vector3.new(0, size * 0.62, 0), Enum.Material.Grass, Color3.fromRGB(86, 120, 58))
-	-- A faint glow seeping from the cracks gives it away to the observant
-	local seam = Instance.new("Part")
-	seam.Material = Enum.Material.Neon
-	seam.Color = ORE
-	seam.Transparency = 0.6
-	seam.Size = Vector3.new(size * 0.04, size * 0.5, size * 0.9)
-	seam.Anchored = true
-	seam.CanCollide = false
-	seam.CFrame = CFrame.new(Vector3.new(home.X, gy + size * 0.2, home.Z)) * CFrame.Angles(0, 0.6, 0.2)
-	seam.Parent = m
-	m:SetAttribute("Radius", size * 0.65)
+	local moss = STONE:Lerp(Color3.fromRGB(84, 104, 70), 0.45)
+	rock("Head", Vector3.new(2.8, 2.2, 2.6) * scale, Vector3.new(0, 0.2 * scale, 0), Enum.Material.Rock, STONE)
+	rock("Brow", Vector3.new(4.6, 1.2, 1.6) * scale, Vector3.new(0, 0.9 * scale, -1.1 * scale), Enum.Material.Slate, moss)
+	rock("Moss", Vector3.new(3.8, 0.35, 2.2) * scale, Vector3.new(0, 1.25 * scale, 0.35 * scale), Enum.Material.Grass, Color3.fromRGB(86, 120, 58))
+	m:SetAttribute("Radius", 2.4 * scale)
 	m.Parent = workspace:FindFirstChild("World") or workspace
 	boulder = m
 end
@@ -313,56 +305,6 @@ local function toss(target: Model)
 end
 
 ------------------------------------------------------------ life cycle
--- When the body becomes solid, anyone standing inside it would get stuck, so
--- move them to the nearest free spot outside first.
-local function ejectOverlappingPlayers()
-	if not body then
-		return
-	end
-	local chars = {}
-	for _, p in ipairs(Players:GetPlayers()) do
-		if p.Character then
-			table.insert(chars, p.Character)
-		end
-	end
-	if #chars == 0 then
-		return
-	end
-	local charParams = OverlapParams.new()
-	charParams.FilterType = Enum.RaycastFilterType.Include
-	charParams.FilterDescendantsInstances = chars
-	local inside: { [Model]: boolean } = {}
-	for _, piece in ipairs(body.Model:GetChildren()) do
-		if piece:IsA("BasePart") and piece ~= body.Root then
-			for _, hit in ipairs(workspace:GetPartsInPart(piece, charParams)) do
-				local m = hit:FindFirstAncestorOfClass("Model")
-				if m then
-					inside[m] = true
-				end
-			end
-		end
-	end
-	local bodyParams = OverlapParams.new()
-	bodyParams.FilterType = Enum.RaycastFilterType.Include
-	bodyParams.FilterDescendantsInstances = { body.Model }
-	local center = body.Root.Position
-	for m in pairs(inside) do
-		local r = rootOf(m)
-		if r then
-			local away = Vector3.new(r.Position.X - center.X, 0, r.Position.Z - center.Z)
-			away = away.Magnitude > 0.1 and away.Unit or Vector3.xAxis
-			for i = 1, 60 do
-				local x, z = center.X + away.X * i * 6, center.Z + away.Z * i * 6
-				local y = groundY(x, z, ignoreList()) + 5
-				if #workspace:GetPartBoundsInBox(CFrame.new(x, y + 2, z), Vector3.new(6, 10, 6), bodyParams) == 0 then
-					m:PivotTo(CFrame.new(x, y, z) * m:GetPivot().Rotation)
-					break
-				end
-			end
-		end
-	end
-end
-
 local wake -- forward
 local sleep
 
@@ -553,18 +495,16 @@ function wake()
 	body.Joints.RightShoulder.Value = body.Base.RightShoulder * CFrame.Angles(math.rad(160), 0, math.rad(-15))
 	model.Parent = workspace
 
-	-- The boulder splits apart
+	-- The stone head fades in place; don't launch physical debris into players.
 	if boulder then
 		local b = boulder
 		boulder = nil
 		for _, p in ipairs(b:GetChildren()) do
 			if p:IsA("BasePart") then
-				p.Anchored = false
-				p.AssemblyLinearVelocity = Vector3.new(math.random(-30, 30), math.random(20, 50), math.random(-30, 30))
-				TweenService:Create(p, TweenInfo.new(2.5), { Transparency = 1 }):Play()
+				TweenService:Create(p, TweenInfo.new(0.65), { Transparency = 1 }):Play()
 			end
 		end
-		Debris:AddItem(b, 2.6)
+		Debris:AddItem(b, 0.75)
 	end
 	announceNear(home, 500, "The Stone Colossus awakens!")
 	fxEvent:FireAllClients("Template", "GroundCrack", CFrame.new(home), 4, scale * 0.8, GLOW)
@@ -587,9 +527,9 @@ function wake()
 		RunService.Heartbeat:Wait()
 	end
 	model:PivotTo(final)
-	-- Now that it has risen, make the body solid (after moving anyone inside it out)
-	ejectOverlappingPlayers()
-	body.SetCollide(true)
+	-- Keep the giant visual body non-colliding so waking cannot shove or fling
+	-- anyone who approached the dormant head.
+	body.SetCollide(false)
 	setJoint("LeftShoulder", CFrame.new(), 1)
 	setJoint("RightShoulder", CFrame.new(), 1)
 	sound(RUMBLE, body.Root, 3, 0.3)

@@ -34,6 +34,9 @@ local thinkAccum = 0
 local billboardAccum = 0
 local replenishAccum = 0
 local CLOSE_AGGRO_RANGE = 24
+local COLOSSUS_KEEP_OUT = 350
+local EARTH_MAGE_KEEP_OUT = 550
+local colossusHome: Vector3? = nil
 local groundParams = RaycastParams.new()
 groundParams.FilterType = Enum.RaycastFilterType.Exclude
 groundParams.RespectCanCollide = true
@@ -154,21 +157,30 @@ end
 
 local function groundSpawn(home: Vector3, config): Vector3?
 	local spawnRadius = MageData.SpawnRadius
+	local keepOut = config.Element == "Earth" and EARTH_MAGE_KEEP_OUT or COLOSSUS_KEEP_OUT
 	for _ = 1, 30 do
 		local angle = RNG:NextNumber(0, math.pi * 2)
 		local radius = RNG:NextNumber(spawnRadius.Min, spawnRadius.Max)
 		local position = groundAt(home.X + math.cos(angle) * radius, home.Z + math.sin(angle) * radius, home.Y)
-		if position then return position end
+		if position and (not colossusHome or (position - colossusHome).Magnitude >= keepOut) then
+			return position
+		end
 	end
 	local spawn = MapLayout.SpawnSpot() or home
 	local fallback = MageData.FallbackRadius
-	for _ = 1, 30 do
+	for _ = 1, 60 do
 		local angle = RNG:NextNumber(0, math.pi * 2)
 		local radius = RNG:NextNumber(fallback.Min, fallback.Max)
 		local position = groundAt(spawn.X + math.cos(angle) * radius, spawn.Z + math.sin(angle) * radius, spawn.Y)
-		if position then return position end
+		if position and (not colossusHome or (position - colossusHome).Magnitude >= keepOut) then
+			return position
+		end
 	end
-	return groundAt(home.X, home.Z, home.Y)
+	local homePosition = groundAt(home.X, home.Z, home.Y)
+	if homePosition and (not colossusHome or (homePosition - colossusHome).Magnitude >= keepOut) then
+		return homePosition
+	end
+	return nil
 end
 
 local function makeBillboard(model: Model, config, humanoid: Humanoid)
@@ -590,6 +602,16 @@ local function updateMage(mage, dt: number, now: number, entries)
 	end
 	local mana = mage.Model:GetAttribute("Mana") or 0
 	mage.Model:SetAttribute("Mana", math.min(MageData.Common.MaxMana, mana + MageData.Common.ManaRegen * dt))
+	if mage.Config.Element == "Earth" and colossusHome then
+		local fromBoss = Vector3.new(mage.Root.Position.X - colossusHome.X, 0, mage.Root.Position.Z - colossusHome.Z)
+		if fromBoss.Magnitude < EARTH_MAGE_KEEP_OUT then
+			mage.Target = nil
+			mage.State = "Return"
+			mage.Model:SetAttribute("MageState", "Return")
+			move(mage, mage.Home, now)
+			return
+		end
+	end
 	local homeDist = (Vector3.new(mage.Root.Position.X - mage.Home.X, 0, mage.Root.Position.Z - mage.Home.Z)).Magnitude
 	local nearby = false
 	for _, entry in ipairs(entries) do
@@ -667,32 +689,48 @@ end
 local function mageHomes(world, forestBounds)
 	local spawn = MapLayout.SpawnSpot() or Vector3.zero
 	local center = Vector3.new((forestBounds.MinX + forestBounds.MaxX) * 0.5, forestBounds.GroundY, (forestBounds.MinZ + forestBounds.MaxZ) * 0.5)
+	local boss = world.BossHome
+	local function awayFromBoss(minDistance: number, ...): Vector3?
+		for index = 1, select("#", ...) do
+			local candidate = select(index, ...)
+			if candidate and (not boss or (candidate - boss).Magnitude >= minDistance) then
+				return candidate
+			end
+		end
+		return nil
+	end
 	return {
-		FireHome = world.BossHome and (world.BossHome + Vector3.new(-70, 0, 28)) or nil,
-		WaterHome = world.Ruins,
-		LightningHome = world.BossHome and (world.BossHome + Vector3.new(52, 0, -38)) or nil,
-		EarthHome = world.BossHome,
-		IceHome = world.CaveEntrance or world.Lair,
-		WindHome = center.Magnitude > 1 and center or spawn,
+		FireHome = awayFromBoss(COLOSSUS_KEEP_OUT + 40, world.Ruins, world.Lair, center, spawn),
+		WaterHome = awayFromBoss(COLOSSUS_KEEP_OUT + 40, world.Ruins, center, spawn),
+		LightningHome = awayFromBoss(COLOSSUS_KEEP_OUT + 40, world.Lair, world.CaveEntrance, center, spawn),
+		EarthHome = awayFromBoss(EARTH_MAGE_KEEP_OUT + MageData.SpawnRadius.Max + 40, center, world.Ruins, world.Lair, spawn),
+		IceHome = awayFromBoss(COLOSSUS_KEEP_OUT + 40, world.CaveEntrance, world.Lair, center, spawn),
+		WindHome = awayFromBoss(COLOSSUS_KEEP_OUT + 40, center, world.Ruins, world.Lair, spawn),
 	}
 end
 
 local function boot()
 	while workspace:GetAttribute("MapReady") ~= true do task.wait(0.5) end
 	local world = WorldBuilder.Build() or {}
+	colossusHome = world.BossHome
 	local bounds = MapLayout.ForestBounds()
 	if not bounds then
 		warn("[ElementalMages] Map bounds unavailable; using the world origin as fallback.")
 		bounds = { MinX = -100, MaxX = 100, MinZ = -100, MaxZ = 100, GroundY = 0 }
 	end
 	local homes = mageHomes(world, bounds)
-	local fallback = MapLayout.SpawnSpot() or Vector3.zero
+	local fallback: Vector3? = MapLayout.SpawnSpot() or Vector3.zero
+	if colossusHome and (fallback - colossusHome).Magnitude < EARTH_MAGE_KEEP_OUT + MageData.SpawnRadius.Max + 40 then
+		fallback = nil
+	end
 	for mageType, config in pairs(MageData.Types) do
 		local home = homes[config.Home] or fallback
-		local grounded = groundAt(home.X, home.Z, home.Y) or home
-		for _ = 1, MageData.MaxPerType do
-			spawnMage(mageType, grounded)
-			task.wait(0.12)
+		if home then
+			local grounded = groundAt(home.X, home.Z, home.Y) or home
+			for _ = 1, MageData.MaxPerType do
+				spawnMage(mageType, grounded)
+				task.wait(0.12)
+			end
 		end
 	end
 
@@ -716,7 +754,8 @@ local function boot()
 			for mageType, config in pairs(MageData.Types) do
 				if (aliveByType[mageType] or 0) < MageData.MaxPerType and (respawnPending[mageType] or 0) == 0
 					and totalAlive < MageData.MaxTotal then
-					spawnMage(mageType, homes[config.Home] or fallback)
+					local home = homes[config.Home] or fallback
+					if home then spawnMage(mageType, home) end
 				end
 			end
 		end

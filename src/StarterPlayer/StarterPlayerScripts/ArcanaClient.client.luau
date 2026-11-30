@@ -11,7 +11,7 @@ local PetalShape = require(ReplicatedStorage:WaitForChild("PetalShape"))
 local fxEvent = ReplicatedStorage:WaitForChild("SpellFXEv")
 
 -- Pro Sound Effects uploads on Roblox
-local CUT_SOUND = "rbxassetid://9120730275" -- Whoosh Impact (thick swish, hard hit)
+local CUT_SOUND = "rbxassetid://117592087336946" -- cutlass swing: clean metallic slash
 local TENDRIL_LOOP = "rbxassetid://9113536416" -- Body Wiggle (wet, squirming)
 local LASH_SOUND = "rbxassetid://9120769331" -- whoosh
 local WIND_GUST = "rbxassetid://6438066124" -- Large Extended Wind Gust
@@ -157,6 +157,9 @@ local function iceStep(p: Vector3, dir: Vector3, color: Color3, k: number, index
 	if index % 3 == 0 then
 		ClientFX.Sound(IceShape.CRACKLE_SOUND, p, 0.25 + 0.2 * k, rand:NextNumber(1.1, 1.5) - 0.3 * k, 0.6)
 	end
+	if index % 4 == 2 then
+		ClientFX.Sound(IceShape.CRYSTAL_SOUND, p, 0.32, rand:NextNumber(0.92, 1.12), 1.1)
+	end
 	shakeIfNear(p, 0.15 + 0.25 * k, 30)
 end
 
@@ -185,6 +188,13 @@ end
 ------------------------------------------------------------ cutting magic
 -- A bright crescent where the staff swings, a sheet of light along the
 -- whole cut, and gashes wherever it passed through.
+local function cutSound(origin: Vector3, dir: Vector3)
+	ClientFX.Sound(CUT_SOUND, origin, 0.58, 1.05, 0.9)
+	task.delay(0.09, function()
+		ClientFX.Sound(CUT_SOUND, origin + dir * 1.2, 0.42, 1.38, 0.8)
+	end)
+end
+
 local function cut(origin: Vector3, finish: Vector3, color: Color3, slits: { Vector3 })
 	local length = (finish - origin).Magnitude
 	if length < 0.5 then
@@ -227,7 +237,6 @@ local function cut(origin: Vector3, finish: Vector3, color: Color3, slits: { Vec
 	Debris:AddItem(line, 0.75)
 	-- Air streaks racing along the cut
 	ClientFX.Streaks(origin + dir * 3, dir, edge, 24, 8, 140)
-	ClientFX.Sound(CUT_SOUND, origin, 0.75, 1.5, 1.2)
 	-- Your slash effects: a big slash at the staff, smaller ones along the cut
 	ClientFX.EmitModel("Slash-01", CFrame.lookAt(origin + dir * 3, origin + dir * 4) * CFrame.Angles(0, 0, tilt), 1.3, "White")
 	local along = math.min(6, math.floor(length / 18))
@@ -285,6 +294,8 @@ local function petals(character: Model, target: Model, color: Color3, t0: number
 	if not from or not to or not root or not root:IsA("BasePart") then
 		return
 	end
+	-- A tap releases a light breeze with the first petals.
+	ClientFX.Sound(WIND_GUST, from.Position, 0.34, 1.08, 1.3)
 	local feet = root.Position - Vector3.new(0, 3, 0)
 	-- The flower field
 	local flowers = {}
@@ -691,7 +702,7 @@ end
 ------------------------------------------------------------ steel petals: charge
 -- Holding the spell gathers petals into a spinning storm around the caster
 -- that grows and speeds up; letting go blasts them out as slicing blades.
-local charging: { [Model]: { Conn: RBXScriptConnection, Pieces: { any }, Start: number } } = {}
+local charging: { [Model]: { Conn: RBXScriptConnection, Pieces: { any }, Start: number, Sound: Sound? } } = {}
 
 local function petalChargeEnd(character: Model)
 	local c = charging[character]
@@ -700,6 +711,15 @@ local function petalChargeEnd(character: Model)
 	end
 	charging[character] = nil
 	c.Conn:Disconnect()
+	if c.Sound then
+		ClientFX.Tween(c.Sound, 0.12, { Volume = 0 })
+		task.delay(0.14, function()
+			if c.Sound and c.Sound.Parent then
+				c.Sound:Stop()
+				c.Sound:Destroy()
+			end
+		end)
+	end
 	for _, d in ipairs(c.Pieces) do
 		fadeModel(d.Model, 0.12)
 	end
@@ -715,6 +735,15 @@ local function petalCharge(character: Model, color: Color3, t0: number, maxTime:
 	local pieces = {}
 	local start = os.clock() - math.max(0, workspace:GetServerTimeNow() - t0)
 	local lastGust = 0
+	local wind = Instance.new("Sound")
+	wind.Name = "PetalChargeWind"
+	wind.SoundId = WIND_GUST
+	wind.Looped = true
+	wind.Volume = 0.14
+	wind.PlaybackSpeed = 0.8
+	ClientFX.ApplyRolloff(wind)
+	wind.Parent = root
+	wind:Play()
 	local conn = RunService.RenderStepped:Connect(function()
 		if not root.Parent then
 			petalChargeEnd(character)
@@ -722,6 +751,8 @@ local function petalCharge(character: Model, color: Color3, t0: number, maxTime:
 		end
 		local age = os.clock() - start
 		local k = math.clamp(age / maxTime, 0, 1)
+		wind.Volume = 0.14 + 0.1 * k
+		wind.PlaybackSpeed = 0.8 + 0.12 * k
 		-- More petals gather the longer it's held
 		local want = math.floor(8 + (MAX - 8) * k)
 		while #pieces < want do
@@ -748,7 +779,7 @@ local function petalCharge(character: Model, color: Color3, t0: number, maxTime:
 			end
 		end
 	end)
-	charging[character] = { Conn = conn, Pieces = pieces, Start = start }
+	charging[character] = { Conn = conn, Pieces = pieces, Start = start, Sound = wind }
 end
 
 -- The release: a cone of petals bursting out (the server fires the steel
@@ -761,7 +792,8 @@ local PETAL_TINT = Color3.fromRGB(255, 160, 200)
 local function petalBlast(origin: Vector3, dir: Vector3, _color: Color3, power: number, speed: number, range: number, radius: number, t0: number)
 	local lag = math.max(0, workspace:GetServerTimeNow() - (t0 or workspace:GetServerTimeNow()))
 	local frame = CFrame.lookAt(origin, origin + dir)
-	ClientFX.Sound(WIND_GUST, origin, 0.7 + 0.3 * power, 1.3, 2.2)
+	-- The charge is a quiet swirl; once fired, the petals leave with a strong gust.
+	ClientFX.Sound(WIND_GUST, origin, 0.88 + 0.18 * power, 1.12, 2.4)
 	local folder = ClientFX.Folder()
 	-- Wind ribbons: glowing trails weaving along the path
 	local ribbons = {}
@@ -864,6 +896,11 @@ fxEvent.OnClientEvent:Connect(function(kind, ...)
 		local origin, finish, color, slits = ...
 		if typeof(origin) == "Vector3" and typeof(finish) == "Vector3" then
 			cut(origin, finish, color, typeof(slits) == "table" and slits or {})
+		end
+	elseif kind == "CutSound" then
+		local origin, dir = ...
+		if typeof(origin) == "Vector3" and typeof(dir) == "Vector3" then
+			cutSound(origin, dir)
 		end
 	elseif kind == "Sever" then
 		local pos, color = ...

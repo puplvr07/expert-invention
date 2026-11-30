@@ -977,44 +977,58 @@ local STORM_INTERPOLATION_TIME = 0.12
 local STORM_REDRAW_MIN = 0.045
 local STORM_REDRAW_MAX = 0.055
 
-local function spawnStormImpact(position: Vector3, color: Color3, beamWidth: number)
-	local template = ReplicatedStorage:FindFirstChild("LightningVFX")
-	if not template or not template:IsA("BasePart") then
+local function spawnStormImpactTemplate(name: string, position: Vector3, color: Color3, scale: number)
+	local template = ReplicatedStorage:FindFirstChild(name)
+	if not template or (not template:IsA("BasePart") and not template:IsA("Model")) then
 		return
 	end
-	local scale = math.clamp(beamWidth * 1.45, 0.75, 1.35)
 	local impact = template:Clone()
-	impact.Name = "StormLightningImpact"
-	impact.Anchored = true
-	impact.CanCollide = false
-	impact.CanTouch = false
-	impact.CanQuery = false
-	impact.Transparency = 1
-	impact.Size = template.Size * scale
-	impact.CFrame = CFrame.new(position)
-	impact.Parent = ClientFX.Folder()
-	local emitterCount = 0
+	impact.Name = "Storm" .. name
+	local emitters = {}
 	for _, descendant in ipairs(impact:GetDescendants()) do
-		if descendant:IsA("ParticleEmitter") then
+		if descendant:IsA("BasePart") then
+			descendant.Anchored = true
+			descendant.CanCollide = false
+			descendant.CanTouch = false
+			descendant.CanQuery = false
+		elseif descendant:IsA("ParticleEmitter") then
 			descendant.Color = ColorSequence.new(color)
 			descendant.Size = NumberSequence.new({
 				NumberSequenceKeypoint.new(0, 0),
 				NumberSequenceKeypoint.new(1, 5 * scale),
 			})
 			descendant.Enabled = false
-			emitterCount += 1
+			table.insert(emitters, descendant)
 		end
 	end
-	for _, descendant in ipairs(impact:GetDescendants()) do
-		if descendant:IsA("ParticleEmitter") then
-			descendant:Emit(math.max(8, math.floor(12 * scale)))
-		end
-	end
-	if emitterCount > 0 then
-		Debris:AddItem(impact, 1.5)
+	if impact:IsA("BasePart") then
+		impact.Anchored = true
+		impact.CanCollide = false
+		impact.CanTouch = false
+		impact.CanQuery = false
+		impact.Transparency = 1
+		impact.Size = template.Size * scale
+		impact.CFrame = CFrame.new(position)
 	else
-		impact:Destroy()
+		impact:ScaleTo(scale)
+		impact:PivotTo(CFrame.new(position))
 	end
+	impact.Parent = ClientFX.Folder()
+	if #emitters == 0 then
+		impact:Destroy()
+		return
+	end
+	for _, emitter in ipairs(emitters) do
+		emitter:Emit(math.max(8, math.floor(12 * scale)))
+	end
+	Debris:AddItem(impact, 1.5)
+end
+
+local function spawnStormImpact(position: Vector3, color: Color3, beamWidth: number)
+	local scale = math.clamp(beamWidth * 1.45, 0.75, 1.35)
+	spawnStormImpactTemplate("LightningVFX", position, color, scale)
+	local accent = color:Lerp(Color3.fromRGB(235, 245, 255), 0.65)
+	spawnStormImpactTemplate("LightningVFX2", position, accent, scale * 0.72)
 end
 
 local function stormTube(part: BasePart, from: Vector3, to: Vector3, diameter: number)

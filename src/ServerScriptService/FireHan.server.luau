@@ -447,7 +447,8 @@ RunService.Heartbeat:Connect(function(dt)
 				-- Pass through invisible, non-solid parts like trigger zones (not shields).
 				if result and not result.Instance.CanCollide and result.Instance.Transparency >= 0.9
 					and not result.Instance:FindFirstAncestorOfClass("Model")
-					and not ShieldService.GetShield(result.Instance) then
+					and not ShieldService.GetShield(result.Instance)
+					and not ShieldService.IsTendril(result.Instance) then
 					table.insert(bolt.Ignore, result.Instance)
 					bolt.Params.FilterDescendantsInstances = bolt.Ignore
 				else

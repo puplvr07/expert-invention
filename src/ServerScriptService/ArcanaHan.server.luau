@@ -43,6 +43,7 @@ local PETAL = { Mana = 35, Cooldown = 7, Range = 110, Travel = 0.9, Swarm = 2.2,
 
 local readyAt: { [Player]: { [string]: number } } = {}
 local sliceLimb -- defined with the cutting magic below
+local pinned: { [Model]: any } = {}
 
 ------------------------------------------------------------ helpers
 local function rootOf(model: Instance?): BasePart?
@@ -76,6 +77,14 @@ local function isEnemy(player: Player, m: Instance?): boolean
 	return h ~= nil and h.Health > 0
 end
 
+local function isPinnedTarget(model: Model?): boolean
+	if not model then
+		return false
+	end
+	local untilTime = model:GetAttribute("PinnedUntil")
+	return pinned[model] ~= nil or (typeof(untilTime) == "number" and untilTime > workspace:GetServerTimeNow())
+end
+
 -- The client's suggested target if valid, else the enemy nearest the aim line.
 local function findTarget(player: Player, origin: Vector3, aim: Vector3, suggested: Instance?, range: number): Model?
 	if isEnemy(player, suggested) then
@@ -107,7 +116,7 @@ end
 local function nearestEnemy(player: Player, pos: Vector3, range: number): Model?
 	local best, bestDist = nil, range
 	for _, m in ipairs(workspace:GetChildren()) do
-		if isEnemy(player, m) then
+		if isEnemy(player, m) and not isPinnedTarget(m) then
 			local c = chestOf(m)
 			if c then
 				local d = (c.Position - pos).Magnitude
@@ -138,7 +147,8 @@ end
 -- while it grows: it bends toward wherever they aim (front, then right,
 -- then left...). It follows slopes and stops at walls and cliffs.
 local ICE = { Mana = 30, Cooldown = 4, Range = 45, Step = 3.4, Speed = 60, HitRadius = 5, Damage = 14,
-	FinalDamage = 12, FinalRadius = 9, Launch = 34, TurnPerStep = math.rad(38) }
+	FinalDamage = 12, FinalRadius = 9, Launch = 34, TurnPerStep = math.rad(38),
+	SolidWidth = 5.2, SolidHeight = 6.5, SolidTime = 2.1 }
 local ICE_WINDUP = 0.62
 local ICE_SHIELD_POSTURE_DAMAGE = 32
 local BLOOD_SHIELD_POSTURE_DAMAGE = 24
@@ -207,7 +217,10 @@ local function iceSpears(player: Player, character: Model, root: BasePart, aim: 
 		return
 	end
 
-	local params = groundParams({ character })
+	local solidFolder = Instance.new("Folder")
+	solidFolder.Name = "IceSpearSolids"
+	solidFolder.Parent = workspace
+	local params = groundParams({ character, solidFolder })
 	local shieldParams = RaycastParams.new()
 	shieldParams.FilterType = Enum.RaycastFilterType.Include
 	local blockingShields = {}
@@ -251,6 +264,20 @@ local function iceSpears(player: Player, character: Model, root: BasePart, aim: 
 		travelled += ICE.Step
 		local k = math.clamp(travelled / ICE.Range, 0, 1)
 		local isLast = travelled + ICE.Step >= ICE.Range
+		-- Server-owned invisible collision volumes make the visible client-side
+		-- crystals physically solid for every player without duplicate geometry.
+		local solid = Instance.new("Part")
+		solid.Name = "IceSpearSolid"
+		solid.Size = Vector3.new(ICE.SolidWidth, ICE.SolidHeight, ICE.Step + 0.8)
+		local solidCenter = p + Vector3.new(0, ICE.SolidHeight * 0.5, 0)
+		solid.CFrame = CFrame.lookAt(solidCenter, solidCenter + dir)
+		solid.Material = Enum.Material.Ice
+		solid.Color = color:Lerp(Color3.new(1, 1, 1), 0.45)
+		solid.Transparency = 1
+		solid.Anchored = true
+		solid.CanCollide = true
+		solid.CanTouch = false
+		solid.Parent = solidFolder
 		fxEvent:FireAllClients("IceStep", character, p, dir, color, k, i, isLast)
 		lastPoint = p
 		prev = p
@@ -271,6 +298,7 @@ local function iceSpears(player: Player, character: Model, root: BasePart, aim: 
 		task.wait(interval)
 	end
 	iceAims[player] = nil
+	game:GetService("Debris"):AddItem(solidFolder, ICE.SolidTime)
 	-- The great spire at the end shatters (if it stopped early, it ends there)
 	if lastPoint then
 		fxEvent:FireAllClients("IceEnd", character, lastPoint, dir, color)
@@ -433,6 +461,9 @@ local function cutRelease(player: Player, character: Model, root: BasePart, aim:
 	local origin = root.Position + Vector3.new(0, 1.2, 0)
 	local dir = (aim and (aim - origin).Magnitude > 0.5) and (aim - origin).Unit or root.CFrame.LookVector
 	local finish = origin + dir * range
+	-- Send the slash audio before the larger hit scan so it starts on the staff
+	-- swipe instead of waiting for all of the line checks to finish.
+	fxEvent:FireAllClients("CutSound", origin, dir)
 	local cf = CFrame.lookAt(origin + dir * (range / 2), finish)
 
 	local params = OverlapParams.new()
@@ -636,7 +667,6 @@ local BLOOD = { Mana = 20, ManaPerSec = 7, HpPerSec = 1.5, MaxTime = 8, Cooldown
 
 type BloodSession = { Character: Model, Guard: Model, Ball: BasePart, Token: number?, Target: Instance?, Start: number, Active: boolean, Color: Color3 }
 local blood: { [Player]: BloodSession } = {}
-local pinned: { [Model]: boolean } = {}
 
 -- Where the tendrils pin `target`: against a wall behind them (relative to
 -- the caster), or lying on the ground.
@@ -898,7 +928,8 @@ local function bloodStart(player: Player, character: Model, root: BasePart, aim:
 			hum.Health = math.max(1, hum.Health - BLOOD.HpPerSec * dt)
 			ball.CFrame = root.CFrame
 			if not s.Striking and now >= math.max(nextStrike, s.NextStrike or 0) then
-				local target = (isEnemy(player, s.Target) and s.Target) or nearestEnemy(player, root.Position, BLOOD.Range)
+				local target = (isEnemy(player, s.Target) and not isPinnedTarget(s.Target) and s.Target)
+					or nearestEnemy(player, root.Position, BLOOD.Range)
 				local tc = target and chestOf(target :: Model)
 				if tc and (tc.Position - root.Position).Magnitude <= BLOOD.Range and not pinned[target :: Model] then
 					nextStrike = now + BLOOD.StrikeEvery

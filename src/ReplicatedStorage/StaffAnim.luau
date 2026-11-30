@@ -36,6 +36,7 @@ type Pose = {
 	staff: CFrame, -- staff root in root-part space
 	rGrip: number, -- right hand position on the shaft (staff Y)
 	lGrip: number?, -- left hand position on the shaft
+	lRest: number?, -- 0..1: hold the left hand in its relaxed side position
 	aim: number?, -- 0..1, how much the staff turns toward StaffAim
 	kick: number?, -- recoil tilt (radians), positive = orb up
 	ride: number?, -- 0..1, sitting/leaning pose
@@ -115,38 +116,39 @@ local SHIELD: Pose = {
 }
 
 -- Telekinesis: staff raised upright in the right hand, free hand outstretched.
--- Telekinesis: staff raised high in both hands, drawing the rocks up; then a
--- two-handed thrust of the staff at the target to hurl them.
+-- Telekinesis: the right hand controls the staff while the left stays relaxed.
 local TK_HOLD: Pose = {
 	staff = CFrame.new(0.55, 1.3, -0.7) * CFrame.Angles(-0.2, 0, -0.1),
 	rGrip = GRIP_R,
-	lGrip = GRIP_L,
+	lRest = 1,
 }
 local TK_THROW: Pose = {
 	staff = pointing(Vector3.new(0.55, 0.3, -1.0), Vector3.new(-0.05, 0.15, -1), GRIP_R),
 	rGrip = GRIP_R,
-	lGrip = GRIP_L,
-	aim = 1,
+	lRest = 1,
+	aim = 0,
 	kick = 0.25,
 }
 local TK_WIND_BACK: Pose = variant(TK_HOLD, {
-	staff = CFrame.new(-1.05, 0.3, -0.85) * LEVEL,
-	lGrip = nil,
-	kick = -0.16,
-	bodyPitch = -0.12,
-	bodyRoll = -0.2,
+	-- Draw the right-hand grip to the left side of the chest with the staff
+	-- angled back; the sweep carries that same grip diagonally across-right.
+	staff = pointing(Vector3.new(-0.3, 0.35, -0.7), Vector3.new(-0.65, 0.35, 0.68), GRIP_R),
+	aim = 0,
+	kick = -0.2,
 })
 local TK_SWEEP: Pose = variant(TK_THROW, {
-	-- Drive the staff forward and outward so the right-hand IK fully extends
-	-- with it instead of the swipe being only a body/staff rotation.
-	staff = CFrame.new(1.6, 0.55, -1.45) * LEVEL,
-	lGrip = nil,
+	-- A diagonal left-to-right cut: right-hand IK follows this extended grip,
+	-- and aim stays off so cursor tracking can't turn the swipe back into a jab.
+	staff = pointing(Vector3.new(2.15, 0.9, -1.85), Vector3.new(0.72, 0.48, -0.5), GRIP_R),
+	aim = 0,
 	reach = 0,
 	kick = 0.32,
-	bodyPitch = 0.16,
-	bodyRoll = 0.24,
 })
-local TK_THROW_START: Pose = variant(TK_HOLD, { lGrip = nil })
+local TK_FOLLOW: Pose = variant(TK_SWEEP, {
+	staff = pointing(Vector3.new(2.35, 0.55, -2.15), Vector3.new(0.45, -0.12, -0.88), GRIP_R),
+	kick = 0.38,
+})
+local TK_THROW_START: Pose = variant(TK_HOLD, {})
 
 -- Ground slam (ice wave, golem): lift the staff high in both hands, then
 -- drive its foot down into the ground in front
@@ -336,14 +338,17 @@ local MOVES: { [string]: Move } = {
 		},
 	},
 	TKThrow = {
-		length = 0.9,
-		shake = { { 0.34, 0.58, 0.45 } },
+		length = 1.35,
+		trail = { 0.42, 1.05 },
+		shake = { { 0.62, 0.86, 0.45 } },
 		keys = {
 			{ t = 0, pose = TK_THROW_START },
-			{ t = 0.1, ease = "out", pose = TK_WIND_BACK },
-			{ t = 0.4, ease = "inout", pose = TK_SWEEP },
-			{ t = 0.58, pose = TK_SWEEP },
-			{ t = 0.9, ease = "inout", pose = HOLD },
+			{ t = 0.16, ease = "out", pose = TK_WIND_BACK },
+			{ t = 0.34, pose = TK_WIND_BACK },
+			{ t = 0.62, ease = "inout", pose = TK_SWEEP },
+			{ t = 0.78, ease = "out", pose = TK_FOLLOW },
+			{ t = 0.98, pose = TK_FOLLOW },
+			{ t = 1.35, ease = "inout", pose = HOLD },
 		},
 	},
 	-- Golem (creator spell): staff held high in the right hand, the free hand
@@ -561,6 +566,7 @@ type Sampled = {
 	rGrip: number,
 	lGrip: number,
 	lWeight: number,
+	lRest: number,
 	aim: number,
 	kick: number,
 	ride: number,
@@ -576,6 +582,7 @@ local function flatten(p: Pose): Sampled
 		rGrip = p.rGrip,
 		lGrip = p.lGrip or 0,
 		lWeight = p.lGrip and 1 or 0,
+		lRest = p.lRest or 0,
 		aim = p.aim or 0,
 		kick = p.kick or 0,
 		ride = p.ride or 0,
@@ -597,6 +604,7 @@ local function lerpSampled(a: Sampled, b: Sampled, t: number): Sampled
 		lGrip = (a.lWeight > 0 and b.lWeight > 0) and lerpNum(a.lGrip, b.lGrip, t)
 			or (b.lWeight > 0 and b.lGrip or a.lGrip),
 		lWeight = lerpNum(a.lWeight, b.lWeight, t),
+		lRest = lerpNum(a.lRest, b.lRest, t),
 		aim = lerpNum(a.aim, b.aim, t),
 		kick = lerpNum(a.kick, b.kick, t),
 		ride = lerpNum(a.ride, b.ride, t),
@@ -1247,6 +1255,8 @@ local function stepCharacter(character: Model, dt: number, now: number, localCha
 	end
 	local reachTarget = extraAttachment(state, root, "Reach")
 	reachTarget.Position = (handCast(pose, aimLocal))
+	local restLeftTarget = extraAttachment(state, root, "RestL")
+	restLeftTarget.Position = Vector3.new(-1.05, -0.65, 0.2)
 
 	local hold = (alive and visible) and 1 or 0
 	-- Arms flung open (the staff floats free): both hands go out to the sides
@@ -1259,12 +1269,14 @@ local function stepCharacter(character: Model, dt: number, now: number, localCha
 	local isOpen = open > 0.5
 	local ikR = setupIK(character, humanoid, root, state, "Right", isOpen and openR or gripR)
 	local useReach = pose.reach > pose.lWeight
-	local ikL = setupIK(character, humanoid, root, state, "Left", isOpen and openL or (useReach and reachTarget or gripL))
+	local useLeftRest = pose.lRest > 0.5
+	local leftTarget = isOpen and openL or (useReach and reachTarget or (useLeftRest and restLeftTarget or gripL))
+	local ikL = setupIK(character, humanoid, root, state, "Left", leftTarget)
 	if ikR then
 		ikR.Weight = hold
 	end
 	if ikL then
-		ikL.Weight = alive and (isOpen and 1 or math.max(pose.lWeight * hold, math.min(1, pose.reach))) or 0
+		ikL.Weight = alive and (isOpen and 1 or math.max(pose.lWeight * hold, math.min(1, pose.reach), pose.lRest * hold)) or 0
 	end
 
 	-- Head (and a little of the chest) turns to look at the target while the

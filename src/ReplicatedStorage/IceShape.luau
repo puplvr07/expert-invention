@@ -10,6 +10,7 @@ local IceShape = {}
 IceShape.FORM_SOUND = "rbxassetid://9125611419" -- Ice Freeze Large Piece Crackles (Pro Sound Effects)
 IceShape.SHATTER_SOUND = "rbxassetid://9114855870" -- Ice Block Drop To Concrete Shatter (Pro Sound Effects)
 IceShape.CRACKLE_SOUND = "rbxassetid://9114858583" -- Ice Crackle Large Block Cracks (Pro Sound Effects)
+IceShape.CRYSTAL_SOUND = "rbxassetid://103299884118401" -- crisp ice-crystal crackle
 
 -- An ellipsoid piece (a block with a sphere mesh stretched to its size)
 local function blob(size: Vector3, color: Color3, material: Enum.Material, transparency: number): Part

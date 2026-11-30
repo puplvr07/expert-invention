@@ -34,7 +34,7 @@ local TICK_DAMAGE = 3 -- per tick, so a held target eats ~25 per second
 local SHIELD_CELLS = 1
 local SHIELD_POSTURE_DAMAGE = 8 -- lightning stresses a raised guard more than ordinary bolts
 local MANA_COST = 45
-local COOLDOWN = 12
+local COOLDOWN = 6
 
 local lastCast = {}
 local activeChannels = {}
@@ -49,6 +49,28 @@ local function rayParams(caster, character: Model): RaycastParams
 	params.FilterDescendantsInstances = ShieldService.IgnoreFor(caster, character, { fxFolder, workspace:FindFirstChild("LocalMagicFX") })
 	params.IgnoreWater = true
 	return params
+end
+
+-- The Colossus is made of many solid parts, but only its ore is damageable.
+-- Let the storm pass through its stone pieces so it can reach that weak point.
+local function stormCast(origin: Vector3, direction: Vector3, caster, character: Model): RaycastResult?
+	local params = rayParams(caster, character)
+	local excluded = params.FilterDescendantsInstances
+	for _ = 1, 32 do
+		local result = workspace:Spherecast(origin, 1.4, direction * BEAM_RANGE, params)
+		if not result then
+			return nil
+		end
+		local model = result.Instance:FindFirstAncestorOfClass("Model")
+		if model and model:GetAttribute("WeakPointOnly") == true
+			and result.Instance:GetAttribute("WeakPoint") ~= true then
+			table.insert(excluded, result.Instance)
+			params.FilterDescendantsInstances = excluded
+		else
+			return result
+		end
+	end
+	return nil
 end
 
 
@@ -120,10 +142,10 @@ local function handle(player, actionOrAim, updatedAim)
 		StaffAnim.SetAim(char, channel.Aim)
 	end
 
-	-- Repeating thunderbolt crackle while the storm channels.
+	-- Keep the original lightning crackle playing continuously for the full beam.
 	local hum = Instance.new("Sound")
 	hum.Name = "StormLightningCrackle"
-	hum.SoundId = "rbxassetid://9116279358" -- Creator Store: sharp electrical crackle and hiss
+	hum.SoundId = "rbxassetid://9116279358"
 	hum.Volume = 0.42
 	hum.PlaybackSpeed = 0.92
 	hum.Looped = true
@@ -152,10 +174,12 @@ local function handle(player, actionOrAim, updatedAim)
 				dir = toAim.Unit
 			end
 		end
-		local result = workspace:Spherecast(origin, 1.4, dir * BEAM_RANGE, rayParams(caster, char))
+		local result = stormCast(origin, dir, caster, char)
 		local endPos = result and result.Position or (origin + dir * BEAM_RANGE)
 		if result then
-			if not ShieldService.Hit(result.Instance, SHIELD_POSTURE_DAMAGE, result.Position, SHIELD_CELLS, 1.4) then
+			if ShieldService.HitTendril(result.Instance, result.Position) then
+				-- Enemy storm bolts can sever blood tendrils just like regular bolts.
+			elseif not ShieldService.Hit(result.Instance, SHIELD_POSTURE_DAMAGE, result.Position, SHIELD_CELLS, 1.4) then
 				local model = result.Instance:FindFirstAncestorOfClass("Model")
 				local victimHum = model and model:FindFirstChildOfClass("Humanoid")
 				if victimHum and victimHum.Health > 0 then

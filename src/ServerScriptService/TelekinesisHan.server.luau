@@ -249,9 +249,9 @@ local function release(caster, character: Model, aimAt: Vector3?)
 	local damage = ROCK_DAMAGE * (perfect and PERFECT_DAMAGE or 1)
 
 	local token = StaffAnim.Play(character, StaffAnim.CastMove(character, "TKThrow"), aimAt)
-	-- Pull the staff across the body before sweeping it forward; let that
-	-- wind-back read before the rocks are released.
-	task.wait(0.4)
+	-- Release at the peak of the full right-arm sweep, after the staff reaches
+	-- its extended follow-through instead of launching at the start of the cut.
+	task.wait(0.62)
 	if not character.Parent or not root.Parent then
 		Combat.SetCastSlow(character, "Telekinesis", false)
 		StaffAnim.Stop(character, token)
@@ -311,7 +311,7 @@ local function release(caster, character: Model, aimAt: Vector3?)
 		table.insert(launches, { rock.Id, pos, dir })
 	end
 	fxEvent:FireAllClients("TKLaunch", character, launches, speed, now, s.Color)
-	task.delay(0.9, function()
+	task.delay(0.8, function()
 		Combat.SetCastSlow(character, "Telekinesis", false)
 		StaffAnim.Stop(character, token)
 	end)
@@ -331,7 +331,10 @@ RunService.Heartbeat:Connect(function(dt)
 			local result = workspace:Spherecast(r.Pos, r.Radius, step, r.Params)
 			if result then
 				local kind, model = "World", nil
-				if ShieldService.Hit(result.Instance, r.Damage * SHIELD_POSTURE_MULTIPLIER, result.Position, 3, r.Radius) then
+				if ShieldService.HitTendril(result.Instance, result.Position) then
+					-- Thrown rocks can knock a blood tendril apart.
+					kind = "World"
+				elseif ShieldService.Hit(result.Instance, r.Damage * SHIELD_POSTURE_MULTIPLIER, result.Position, 3, r.Radius) then
 					kind = "Shield"
 				else
 					local m = result.Instance:FindFirstAncestorOfClass("Model")
