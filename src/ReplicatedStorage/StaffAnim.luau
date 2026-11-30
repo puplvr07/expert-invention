@@ -104,12 +104,12 @@ local SIDE_KICK = variant(SIDE, { staff = CFrame.new(-0.25, 0.02, -0.95) * LEVEL
 
 -- One-handed swipe (spirits / cutting magic): wind-up to the front-right, then
 -- sweep across the front from right to left. All Z values are negative so the
--- staff stays in front of the body the whole time. lRest = 1 parks the left
--- hand in its relaxed position so it doesn't flail during a one-handed move.
-local SWIPE_WIND: Pose = { staff = pointing(Vector3.new(1.3, 0.3, -0.65), Vector3.new(0.6, 0.2, -0.8), GRIP_R), rGrip = GRIP_R, lRest = 1 }
-local SWIPE_MID: Pose = { staff = pointing(Vector3.new(0.3, 0.15, -1.2), Vector3.new(-0.3, 0.1, -0.95), GRIP_R), rGrip = GRIP_R, lRest = 1 }
-local SWIPE_END: Pose = { staff = pointing(Vector3.new(-0.7, 0.1, -1.0), Vector3.new(-0.9, 0.1, -0.4), GRIP_R), rGrip = GRIP_R, lRest = 1 }
-local SWIPE_FOLLOW: Pose = { staff = pointing(Vector3.new(-1.0, 0.05, -0.75), Vector3.new(-0.85, 0.0, 0.3), GRIP_R), rGrip = GRIP_R, lRest = 1 }
+-- staff stays in front of the body the whole time. Left-hand IK stays off (no
+-- lGrip/lRest) so the left arm doesn't move or bend weirdly.
+local SWIPE_WIND: Pose = { staff = pointing(Vector3.new(1.3, 0.3, -0.65), Vector3.new(0.6, 0.2, -0.8), GRIP_R), rGrip = GRIP_R }
+local SWIPE_MID: Pose = { staff = pointing(Vector3.new(0.3, 0.15, -1.2), Vector3.new(-0.3, 0.1, -0.95), GRIP_R), rGrip = GRIP_R }
+local SWIPE_END: Pose = { staff = pointing(Vector3.new(-0.7, 0.1, -1.0), Vector3.new(-0.9, 0.1, -0.4), GRIP_R), rGrip = GRIP_R }
+local SWIPE_FOLLOW: Pose = { staff = pointing(Vector3.new(-1.0, 0.05, -0.75), Vector3.new(-0.85, 0.0, 0.3), GRIP_R), rGrip = GRIP_R }
 
 -- Shield: staff upright in front-right, free hand pushed out toward the barrier.
 local SHIELD: Pose = {
@@ -118,37 +118,34 @@ local SHIELD: Pose = {
 	reach = 1,
 }
 
--- Telekinesis: staff raised upright in the right hand, free hand outstretched.
--- Telekinesis: the right hand controls the staff while the left stays relaxed.
+-- Telekinesis: the right hand controls the staff while left-hand IK stays off
+-- so the left arm doesn't move.
 local TK_HOLD: Pose = {
 	staff = CFrame.new(0.55, 1.3, -0.7) * CFrame.Angles(-0.2, 0, -0.1),
 	rGrip = GRIP_R,
-	lRest = 1,
 }
 local TK_THROW: Pose = {
 	staff = pointing(Vector3.new(0.55, 0.3, -1.0), Vector3.new(-0.05, 0.15, -1), GRIP_R),
 	rGrip = GRIP_R,
-	lRest = 1,
 	aim = 0,
 	kick = 0.25,
 }
 local TK_WIND_BACK: Pose = variant(TK_HOLD, {
-	-- Draw the right-hand grip to the left side of the chest with the staff
-	-- angled back; the sweep carries that same grip diagonally across-right.
-	staff = pointing(Vector3.new(-0.3, 0.35, -0.7), Vector3.new(-0.65, 0.35, 0.68), GRIP_R),
+	-- Wind up in front-left, pointing forward-left so the staff never passes
+	-- through the torso before sweeping across the front to the right.
+	staff = pointing(Vector3.new(-0.65, 0.45, -1.05), Vector3.new(-0.75, 0.25, -0.6), GRIP_R),
 	aim = 0,
 	kick = -0.2,
 })
 local TK_SWEEP: Pose = variant(TK_THROW, {
-	-- A diagonal left-to-right cut: right-hand IK follows this extended grip,
-	-- and aim stays off so cursor tracking can't turn the swipe back into a jab.
-	staff = pointing(Vector3.new(2.15, 0.9, -1.85), Vector3.new(0.72, 0.48, -0.5), GRIP_R),
+	-- Forward left-to-right sweep across the front of the body.
+	staff = pointing(Vector3.new(1.15, 0.65, -1.25), Vector3.new(0.65, 0.35, -0.7), GRIP_R),
 	aim = 0,
 	reach = 0,
 	kick = 0.32,
 })
 local TK_FOLLOW: Pose = variant(TK_SWEEP, {
-	staff = pointing(Vector3.new(2.35, 0.55, -2.15), Vector3.new(0.45, -0.12, -0.88), GRIP_R),
+	staff = pointing(Vector3.new(1.35, 0.4, -1.1), Vector3.new(0.55, -0.05, -0.85), GRIP_R),
 	kick = 0.38,
 })
 local TK_THROW_START: Pose = variant(TK_HOLD, {})

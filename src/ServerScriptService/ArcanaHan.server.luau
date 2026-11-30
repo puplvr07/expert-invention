@@ -217,10 +217,7 @@ local function iceSpears(player: Player, character: Model, root: BasePart, aim: 
 		return
 	end
 
-	local solidFolder = Instance.new("Folder")
-	solidFolder.Name = "IceSpearSolids"
-	solidFolder.Parent = workspace
-	local params = groundParams({ character, solidFolder })
+	local params = groundParams({ character })
 	local shieldParams = RaycastParams.new()
 	shieldParams.FilterType = Enum.RaycastFilterType.Include
 	local blockingShields = {}
@@ -264,20 +261,6 @@ local function iceSpears(player: Player, character: Model, root: BasePart, aim: 
 		travelled += ICE.Step
 		local k = math.clamp(travelled / ICE.Range, 0, 1)
 		local isLast = travelled + ICE.Step >= ICE.Range
-		-- Server-owned invisible collision volumes make the visible client-side
-		-- crystals physically solid for every player without duplicate geometry.
-		local solid = Instance.new("Part")
-		solid.Name = "IceSpearSolid"
-		solid.Size = Vector3.new(ICE.SolidWidth, ICE.SolidHeight, ICE.Step + 0.8)
-		local solidCenter = p + Vector3.new(0, ICE.SolidHeight * 0.5, 0)
-		solid.CFrame = CFrame.lookAt(solidCenter, solidCenter + dir)
-		solid.Material = Enum.Material.Ice
-		solid.Color = color:Lerp(Color3.new(1, 1, 1), 0.45)
-		solid.Transparency = 0.3  -- visible ice block (matches the client crystal visuals)
-		solid.Anchored = true
-		solid.CanCollide = true
-		solid.CanTouch = false
-		solid.Parent = solidFolder
 		fxEvent:FireAllClients("IceStep", character, p, dir, color, k, i, isLast)
 		lastPoint = p
 		prev = p
@@ -298,7 +281,6 @@ local function iceSpears(player: Player, character: Model, root: BasePart, aim: 
 		task.wait(interval)
 	end
 	iceAims[player] = nil
-	game:GetService("Debris"):AddItem(solidFolder, ICE.SolidTime)
 	-- The great spire at the end shatters (if it stopped early, it ends there)
 	if lastPoint then
 		fxEvent:FireAllClients("IceEnd", character, lastPoint, dir, color)
@@ -454,19 +436,18 @@ local function cutRelease(player: Player, character: Model, root: BasePart, aim:
 	local color = Elements.ForSpell(player, "Cutting")
 	-- One quick swipe of the staff
 	local token = StaffAnim.Play(character, StaffAnim.CastMove(character, "Summon"), aim)
+	local origin = root.Position + Vector3.new(0, 1.2, 0)
+	local dir = (aim and (aim - origin).Magnitude > 0.5) and (aim - origin).Unit or root.CFrame.LookVector
+	-- Fire the slash audio right as the swing begins so it doesn't lag behind
+	-- the animation.
+	fxEvent:FireAllClients("CutSound", origin, dir)
 	task.wait(0.42)
 	if not character.Parent or not root.Parent then
 		return
 	end
-	local origin = root.Position + Vector3.new(0, 1.2, 0)
-	local dir = (aim and (aim - origin).Magnitude > 0.5) and (aim - origin).Unit or root.CFrame.LookVector
+	origin = root.Position + Vector3.new(0, 1.2, 0)
+	dir = (aim and (aim - origin).Magnitude > 0.5) and (aim - origin).Unit or root.CFrame.LookVector
 	local finish = origin + dir * range
-	-- Fire the slash audio slightly after the wait so it lines up with the
-	-- visual crescent peak rather than the very first frame of the wind-up.
-	local _cutOrigin, _cutDir = origin, dir
-	task.delay(0.09, function()
-		fxEvent:FireAllClients("CutSound", _cutOrigin, _cutDir)
-	end)
 	local cf = CFrame.lookAt(origin + dir * (range / 2), finish)
 
 	local params = OverlapParams.new()
@@ -606,7 +587,6 @@ local function petalRelease(player: Player, character: Model, root: BasePart, ai
 	local origin = root.Position + Vector3.new(0, 1.5, 0)
 	local dir = (aim - origin).Magnitude > 0.5 and (aim - origin).Unit or root.CFrame.LookVector
 	local target = findTarget(player, origin, aim, suggested, 200)
-	StaffAnim.Play(character, StaffAnim.CastMove(character, "Summon"), aim)
 	-- Aim at the target if there is one (the blast flies straight, it doesn't home)
 	local tChest = target and chestOf(target)
 	if tChest then
@@ -621,6 +601,7 @@ local function petalRelease(player: Player, character: Model, root: BasePart, ai
 	local damage = PETAL_CHARGE.Damage + PETAL_CHARGE.DamageBonus * power
 	local speed, range = PETAL_CHARGE.Speed, PETAL_CHARGE.Range
 	fxEvent:FireAllClients("PetalBlast", origin, dir, color, power, speed, range, radius, workspace:GetServerTimeNow())
+	StaffAnim.Play(character, StaffAnim.CastMove(character, "Summon"), aim)
 	local params = OverlapParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = ShieldService.IgnoreFor(player, character, {

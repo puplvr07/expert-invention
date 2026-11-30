@@ -262,7 +262,7 @@ end
 
 -- `mine` = the local player caused it (e.g. their bolt hitting far away):
 -- play it without distance falloff so they always hear their own hits.
-function ClientFX.Sound(id: string, pos: Vector3, volume: number, speed: number?, life: number?, mine: boolean?)
+function ClientFX.Sound(id: string, pos: Vector3, volume: number, speed: number?, life: number?, mine: boolean?, startAt: number?)
 	if id == "" then
 		return
 	end
@@ -270,6 +270,9 @@ function ClientFX.Sound(id: string, pos: Vector3, volume: number, speed: number?
 	s.SoundId = id
 	s.Volume = volume
 	s.PlaybackSpeed = (speed or 1) * (0.94 + math.random() * 0.12)
+	if startAt and startAt > 0 then
+		s.TimePosition = startAt
+	end
 	ClientFX.ApplyRolloff(s)
 	local camera = workspace.CurrentCamera
 	local far = camera and (camera.CFrame.Position - pos).Magnitude > ClientFX.ROLLOFF_MIN

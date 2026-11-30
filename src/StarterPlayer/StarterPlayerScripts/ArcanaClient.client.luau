@@ -10,11 +10,29 @@ local IceShape = require(ReplicatedStorage:WaitForChild("IceShape"))
 local PetalShape = require(ReplicatedStorage:WaitForChild("PetalShape"))
 local fxEvent = ReplicatedStorage:WaitForChild("SpellFXEv")
 
--- Pro Sound Effects uploads on Roblox
-local CUT_SOUND = "rbxassetid://117592087336946" -- cutlass swing: clean metallic slash
-local TENDRIL_LOOP = "rbxassetid://9113536416" -- Body Wiggle (wet, squirming)
+-- Pro Sound Effects / Roblox audio
+local CUT_SOUND = "rbxassetid://9120769331" -- Wind Whoosh Sonic Boom (pitched high for a sharp slash)
+local CUT_AIR_SOUND = "rbxassetid://9113077473" -- Air Whoosh Heavy Bys And Impacts 2
+local CUT_SWOOSH = "rbxasset://sounds/swoosh.wav" -- built-in Roblox swoosh
 local LASH_SOUND = "rbxassetid://9120769331" -- whoosh
 local WIND_GUST = "rbxassetid://6438066124" -- Large Extended Wind Gust
+
+-- Preload spell sounds so first-cast playback never stalls on asset streaming.
+task.spawn(function()
+	local ContentProvider = game:GetService("ContentProvider")
+	local preload = {}
+	for _, id in ipairs({ CUT_SOUND, CUT_AIR_SOUND, CUT_SWOOSH, LASH_SOUND, WIND_GUST, PetalShape.BLADE_SOUND }) do
+		local s = Instance.new("Sound")
+		s.SoundId = id
+		table.insert(preload, s)
+	end
+	pcall(function()
+		ContentProvider:PreloadAsync(preload)
+	end)
+	for _, s in ipairs(preload) do
+		s:Destroy()
+	end
+end)
 
 local function chestOf(model: Instance?): BasePart?
 	if typeof(model) ~= "Instance" or not model.Parent then
@@ -68,6 +86,12 @@ local function eruptCrystal(base: Vector3, axis: Vector3, color: Color3, length:
 		local width = rand:NextNumber(0.6, 1.5)
 		local depth = width * rand:NextNumber(0.7, 1.3)
 		local icicle = IceShape.Icicle(tint(color), length, width, depth)
+		-- Make the visible crystal geometry itself physically solid.
+		for _, desc in ipairs(icicle:GetDescendants()) do
+			if desc:IsA("BasePart") and desc.Name ~= "Root" then
+				desc.CanCollide = true
+			end
+		end
 		local dir = axis.Unit
 		local frame = CFrame.lookAt(base, base + dir) * CFrame.Angles(0, 0, rand:NextNumber(0, math.pi * 2))
 		local buried = length * 0.62
@@ -137,7 +161,7 @@ end
 -- One step of the wave at `p`. `k` = 0 near the caster .. 1 at full range.
 local function iceStep(p: Vector3, dir: Vector3, color: Color3, k: number, index: number)
 	local side = dir:Cross(Vector3.yAxis).Unit
-	local life = 1.1 + 0.6 * k
+	local life = 3.5 + 1.0 * k
 	if index == 1 then
 		ClientFX.Sound(IceShape.FORM_SOUND, p, 0.7, 1.1, 1.6)
 	end
@@ -189,10 +213,9 @@ end
 -- A bright crescent where the staff swings, a sheet of light along the
 -- whole cut, and gashes wherever it passed through.
 local function cutSound(origin: Vector3, dir: Vector3)
-	ClientFX.Sound(CUT_SOUND, origin, 0.58, 1.05, 0.9)
-	task.delay(0.09, function()
-		ClientFX.Sound(CUT_SOUND, origin + dir * 1.2, 0.42, 1.38, 0.8)
-	end)
+	ClientFX.Sound(CUT_SOUND, origin, 1.8, 1.9, 0.45, true)
+	ClientFX.Sound(CUT_AIR_SOUND, origin + dir * 0.6, 1.6, 1.5, 0.45, true)
+	ClientFX.Sound(CUT_SWOOSH, origin, 1.4, 2.0, 0.35, true)
 end
 
 local function cut(origin: Vector3, finish: Vector3, color: Color3, slits: { Vector3 })
@@ -295,7 +318,7 @@ local function petals(character: Model, target: Model, color: Color3, t0: number
 		return
 	end
 	-- A tap releases a light breeze with the first petals.
-	ClientFX.Sound(WIND_GUST, from.Position, 0.34, 1.08, 1.3)
+	ClientFX.Sound(WIND_GUST, from.Position, 0.34, 1.08, 1.3, nil, 0.85)
 	local feet = root.Position - Vector3.new(0, 3, 0)
 	-- The flower field
 	local flowers = {}
@@ -396,27 +419,28 @@ end
 -- racing ahead, the rest of the tendril following behind it, still attached -
 -- zig-zags to the target, wraps it and holds it while it's pinned to a wall
 -- or the ground, then shrinks back into the body.
-local BLOOD_RED = Color3.fromRGB(128, 18, 22)
-local BLOOD_DARK = Color3.fromRGB(70, 6, 10)
-local BLOOD_BRIGHT = Color3.fromRGB(168, 52, 54)
-local SEGMENTS = 28
+local BLOOD_RED = Color3.fromRGB(78, 8, 12)
+local BLOOD_DARK = Color3.fromRGB(48, 4, 8)
+local BLOOD_BRIGHT = Color3.fromRGB(110, 18, 22)
+local SEGMENTS = 52
 local REST_LENGTH = 6
-local THICKNESS = 0.75 -- about as thick as an arm (~0.9 studs at the root, thinner at the tip)
+local THICKNESS = 0.72 -- ~0.8 studs max thickness (each tendril has its own scale)
 local RETRACT_TIME = 0.3
--- Where the three tendrils grow from: { body part, offset inside it, outward direction (local) }
+-- Where the three tendrils grow from: { body part, offset inside it, outward direction (local), thickness scale, rest length }
+-- Sprouting from the front (-Z) in varied directions so other mages can blast them right away.
 local SOURCES = {
-	{ "UpperTorso", Vector3.new(0.45, 0.35, 0.2), Vector3.new(0.7, 0.4, 1) },
-	{ "UpperTorso", Vector3.new(-0.45, 0.35, 0.2), Vector3.new(-0.7, 0.4, 1) },
-	{ "LowerTorso", Vector3.new(0, 0.1, 0.2), Vector3.new(0, -0.15, 1) },
+	{ "UpperTorso", Vector3.new(0.55, 0.45, -0.25), Vector3.new(0.75, 0.55, -1.0), 1.05, 7.2 },
+	{ "UpperTorso", Vector3.new(-0.6, 0.15, -0.25), Vector3.new(-0.85, 0.18, -1.0), 0.72, 5.2 },
+	{ "LowerTorso", Vector3.new(0.25, 0.1, -0.25), Vector3.new(0.42, 0.12, -1.0), 0.88, 5.8 },
 }
 -- Where on the target each one takes hold (relative to their chest)
 local GRABS = { Vector3.new(1.0, 0.5, 0), Vector3.new(-1.0, 0.5, 0), Vector3.new(0, -1.3, 0) }
 
--- A chunk of flesh: Leather reads as skin/meat; some chunks are darker, wet
--- clots (Mud). No shine.
-local function chunk(color: Color3, wet: boolean): Part
+-- Solidified liquid blood: deep crimson SmoothPlastic without specular seam lines.
+local function chunk(color: Color3, shape: Enum.PartType): Part
 	return ClientFX.Part({
-		Material = wet and Enum.Material.Mud or Enum.Material.Leather,
+		Shape = shape,
+		Material = Enum.Material.SmoothPlastic,
 		Color = color,
 		Reflectance = 0,
 		CastShadow = true,
@@ -424,46 +448,70 @@ local function chunk(color: Color3, wet: boolean): Part
 	})
 end
 
-type Chain = { Segs: { Part }, Knots: { Part }, Lump: { number }, Twist: { number } }
--- A tendril: blocks between points, plus a knot at every bend so there are
--- never gaps where it turns.
+type Chain = { Segs: { Part }, Knots: { Part }, Lump: { number } }
+-- A blood stream: seamless circular cylinders + matching sphere joints so it
+-- reads as one continuous smooth body, with a single tapered spike at the tip.
 local function makeChain(folder: Instance): Chain
-	local chain: Chain = { Segs = {}, Knots = {}, Lump = {}, Twist = {} }
+	local chain: Chain = { Segs = {}, Knots = {}, Lump = {} }
+	local seed = math.random() * 100
 	for i = 1, SEGMENTS do
-		local r = math.random()
-		local color = r < 0.25 and BLOOD_DARK or (r > 0.85 and BLOOD_BRIGHT or BLOOD_RED:Lerp(BLOOD_DARK, math.random() * 0.4))
-		local wet = math.random() < 0.3
-		local seg = chunk(wet and color:Lerp(BLOOD_DARK, 0.5) or color, wet)
+		local seg
+		if i == SEGMENTS then
+			seg = chunk(BLOOD_RED, Enum.PartType.Block)
+			local mesh = Instance.new("SpecialMesh")
+			mesh.MeshType = Enum.MeshType.Sphere
+			mesh.Parent = seg
+		else
+			seg = chunk(BLOOD_RED, Enum.PartType.Cylinder)
+		end
 		seg.Parent = folder
-		local knot = chunk(color:Lerp(BLOOD_DARK, 0.2), false)
+		local knot = chunk(BLOOD_RED, Enum.PartType.Ball)
 		knot.Parent = folder
 		chain.Segs[i] = seg
 		chain.Knots[i] = knot
-		chain.Lump[i] = 0.85 + math.random() * 0.35
-		chain.Twist[i] = (math.random() - 0.5) * 0.5
+		-- Very gradual swell/pinch (<1% step per segment) so it never shows ledges.
+		local n = math.noise(seed + i * 0.08, seed * 0.7)
+		chain.Lump[i] = math.clamp(1.0 + n * 0.22, 0.82, 1.18)
 	end
 	return chain
 end
 
 -- Places the chain along `points` (SEGMENTS + 1 of them, from the body out)
-local function layChain(chain: Chain, points: { Vector3 }, parts: { BasePart }, cframes: { CFrame })
-	for i = 1, SEGMENTS do
+local function layChain(chain: Chain, points: { Vector3 }, parts: { BasePart }, cframes: { CFrame }, scale: number)
+	for i = 1, SEGMENTS - 1 do
 		local a, b = points[i], points[i + 1]
-		local t = (i - 1) / (SEGMENTS - 1)
-		local thick = THICKNESS * (1.2 - 0.6 * t) * chain.Lump[i]
+		local t = (i - 1) / math.max(1, SEGMENTS - 2)
+		local thick = THICKNESS * scale * (1.0 - 0.16 * t) * chain.Lump[i]
 		local len = (b - a).Magnitude
 		local seg, knot = chain.Segs[i], chain.Knots[i]
-		-- Each block is a bit longer than its gap, so neighbours overlap
-		seg.Size = Vector3.new(thick, thick * 0.9, len + thick * 0.7)
-		knot.Size = Vector3.new(thick * 1.05, thick, thick * 1.05)
+		-- Circular cylinder + exact-diameter sphere joint at `a` = zero protruding edges.
+		seg.Size = Vector3.new(math.max(0.02, len), thick, thick)
+		knot.Size = Vector3.one * thick
 		table.insert(parts, seg)
-		table.insert(cframes, (len > 0.01 and CFrame.lookAt((a + b) / 2, b) or CFrame.new((a + b) / 2)) * CFrame.Angles(0, 0, chain.Twist[i]))
+		local look = len > 0.01 and CFrame.lookAt((a + b) / 2, b) or CFrame.new((a + b) / 2)
+		table.insert(cframes, look * CFrame.Angles(0, math.pi / 2, 0))
 		table.insert(parts, knot)
-		table.insert(cframes, CFrame.new(a) * CFrame.Angles(chain.Twist[i], chain.Twist[i] * 2, 0))
+		table.insert(cframes, CFrame.new(a))
 	end
+	-- Single sharp needle-like point at the end
+	local tipA, tipB = points[SEGMENTS], points[SEGMENTS + 1]
+	local tipVec = tipB - tipA
+	if tipVec.Magnitude < 0.01 then
+		tipVec = tipB - points[SEGMENTS - 1]
+	end
+	local tipDir = tipVec.Magnitude > 0.01 and tipVec.Unit or Vector3.zAxis
+	local tipThick = THICKNESS * scale * 0.84 * chain.Lump[SEGMENTS - 1]
+	local tipLen = math.max(tipThick * 4.2, tipVec.Magnitude * 2.2)
+	local tipSeg, tipKnot = chain.Segs[SEGMENTS], chain.Knots[SEGMENTS]
+	tipSeg.Size = Vector3.new(tipThick, tipThick, tipLen * 2)
+	tipKnot.Size = Vector3.one * tipThick
+	table.insert(parts, tipKnot)
+	table.insert(cframes, CFrame.new(tipA))
+	table.insert(parts, tipSeg)
+	table.insert(cframes, CFrame.lookAt(tipA, tipA + tipDir))
 end
 
-type Tendril = { Source: { any }, Chain: Chain, Seed: number, ZigSeed: number, Grab: Vector3 }
+type Tendril = { Source: { any }, Chain: Chain, Seed: number, ZigSeed: number, Grab: Vector3, Scale: number, RestLen: number }
 type Strike = { Target: Instance, Last: Vector3, Start: number, Reach: number, Hold: number }
 local tendrils: { [Model]: any } = {}
 
@@ -480,7 +528,7 @@ end
 -- the tip has grown; the tendril is always attached at `base`. Near the body
 -- it leaves along `out` (so it visibly grows out of the back/shoulder),
 -- then bends toward the target and zig-zags the rest of the way.
-local function tendrilPoints(base: Vector3, out: Vector3, goal: Vector3, reach: number, seed: number, now: number): { Vector3 }
+local function tendrilPoints(base: Vector3, out: Vector3, goal: Vector3, reach: number, seed: number, _now: number): { Vector3 }
 	local pts = table.create(SEGMENTS + 1)
 	local path = goal - base
 	local dist = math.max(0.5, path.Magnitude)
@@ -488,7 +536,7 @@ local function tendrilPoints(base: Vector3, out: Vector3, goal: Vector3, reach: 
 	local s1 = dir:Cross(Vector3.yAxis)
 	s1 = s1.Magnitude > 0.05 and s1.Unit or Vector3.xAxis
 	local s2 = s1:Cross(dir).Unit
-	local zig = math.clamp(dist * 0.09, 1.2, 4.5)
+	local zig = math.clamp(dist * 0.22, 2.5, 9.0)
 	local tipDist = dist * reach
 	local corners = 7
 	local cornerOffsets = table.create(corners + 1)
@@ -502,35 +550,47 @@ local function tendrilPoints(base: Vector3, out: Vector3, goal: Vector3, reach: 
 		local amp = zig * (0.75 + 0.5 * math.abs(math.noise(seed * 0.23, c * 1.9))) * math.sin(math.pi * (c / corners))
 		cornerOffsets[c] = (s1 * math.cos(angle) + s2 * math.sin(angle)) * amp
 	end
+	local minY = math.min(base.Y, goal.Y) - 1.8
 	for i = 0, SEGMENTS do
 		local u = i / SEGMENTS -- 0 at the body, 1 at the tip
 		local d = tipDist * u
 		local along = base + dir * d
-		-- Leave the body along `out` for the first few studs, then curve in
-		local leave = math.clamp(1 - d / 5, 0, 1)
-		local p = along + out * (math.min(d, 3) * leave)
-		-- Sharp multi-directional zig-zags, calm at both ends, plus a slow writhe
+		-- Fan outward along `out` widely before converging on the target
+		local leave = math.clamp(1 - d / 14, 0, 1)
+		local p = along + out * (math.min(d, 7) * leave)
+		-- Smooth multi-directional zig-zags, kept above ground
 		local zt = math.clamp(d / dist, 0, 1)
 		local pos = zt * corners
 		local c0 = math.min(corners - 1, math.floor(pos))
-		local zz = cornerOffsets[c0]:Lerp(cornerOffsets[c0 + 1], pos - c0)
-		local writhe = math.sin(u * 6 - now * 4 + seed) * 0.35
-		pts[i + 1] = p + zz + s2 * writhe
+		local frac = pos - c0
+		frac = frac * frac * (3 - 2 * frac)
+		local zz = cornerOffsets[c0]:Lerp(cornerOffsets[c0 + 1], frac)
+		local pt = p + zz
+		if pt.Y < minY then
+			pt = Vector3.new(pt.X, minY, pt.Z)
+		end
+		pts[i + 1] = pt
+	end
+	-- Light smoothing pass so bends flow cleanly without sharp kinks
+	for _ = 1, 2 do
+		for i = 2, SEGMENTS do
+			pts[i] = pts[i - 1] * 0.25 + pts[i] * 0.5 + pts[i + 1] * 0.25
+		end
 	end
 	return pts
 end
 
--- At rest: a short tendril writhing out of the body
-local function restPoints(base: Vector3, out: Vector3, length: number, seed: number, now: number): { Vector3 }
+-- At rest: a static curved stream of blood suspended out of the body (no wiggling)
+local function restPoints(base: Vector3, out: Vector3, length: number, seed: number, _now: number): { Vector3 }
 	local pts = table.create(SEGMENTS + 1)
 	local side = out:Cross(Vector3.yAxis)
 	side = side.Magnitude > 0.05 and side.Unit or Vector3.xAxis
 	local up = side:Cross(out).Unit
+	local bend1 = math.sin(seed * 1.7) * 0.65
+	local bend2 = math.cos(seed * 2.3) * 0.45
 	for i = 0, SEGMENTS do
 		local u = i / SEGMENTS
-		local wave = math.sin(u * 4 - now * 3 + seed) * 0.9 * u
-		local wave2 = math.cos(u * 3 - now * 2.3 + seed) * 0.7 * u
-		pts[i + 1] = base + out * length * u + side * wave + up * wave2 - Vector3.new(0, u * u * 0.8, 0)
+		pts[i + 1] = base + out * length * u + side * (bend1 * u) + up * (bend2 * u) - Vector3.new(0, u * u * 0.45, 0)
 	end
 	return pts
 end
@@ -570,19 +630,11 @@ local function tendrilsOn(character: Model, _color: Color3) -- always flesh and 
 	folder.Parent = ClientFX.Folder()
 	local list: { Tendril } = {}
 	for i, src in ipairs(SOURCES) do
-		table.insert(list, { Source = src, Chain = makeChain(folder), Seed = math.random() * 100, ZigSeed = math.random() * 100, Grab = GRABS[i] })
+		table.insert(list, { Source = src, Chain = makeChain(folder), Seed = math.random() * 100, ZigSeed = math.random() * 100, Grab = GRABS[i], Scale = src[4], RestLen = src[5] })
 	end
 	ClientFX.EmitModel("Blood-01", CFrame.new(root.Position), 1)
-	local snd = Instance.new("Sound")
-	snd.SoundId = TENDRIL_LOOP
-	snd.Looped = true
-	snd.Volume = 0.3
-	snd.PlaybackSpeed = 0.8
-	ClientFX.ApplyRolloff(snd)
-	snd.Parent = root
-	snd:Play()
 
-	local state = { List = list, Sound = snd, Folder = folder, Strike = nil :: any, Conn = nil :: any, LastFrame = nil :: number? }
+	local state = { List = list, Sound = nil :: Sound?, Folder = folder, Strike = nil :: any, Conn = nil :: any, LastFrame = nil :: number? }
 	local start = os.clock()
 	local parts, cframes = {}, {}
 	state.Conn = RunService.RenderStepped:Connect(function()
@@ -627,16 +679,16 @@ local function tendrilsOn(character: Model, _color: Color3) -- always flesh and 
 				pts = tendrilPoints(base, out, strike.Last + td.Grab, reach, td.ZigSeed, now)
 				-- While pulling back in, blend into the resting shape
 				if strike.Retracting then
-					local rest = restPoints(base, out, REST_LENGTH, td.Seed, now)
+					local rest = restPoints(base, out, td.RestLen, td.Seed, now)
 					local w = math.clamp(1 - reach * 3, 0, 1)
 					for i = 1, #pts do
 						pts[i] = pts[i]:Lerp(rest[i], w)
 					end
 				end
 			else
-				pts = restPoints(base, out, REST_LENGTH * grow, td.Seed, now)
+				pts = restPoints(base, out, td.RestLen * grow, td.Seed, now)
 			end
-			layChain(td.Chain, pts, parts, cframes)
+			layChain(td.Chain, pts, parts, cframes, td.Scale)
 		end
 		workspace:BulkMoveTo(parts, cframes, Enum.BulkMoveMode.FireCFrameChanged)
 		state.LastFrame = now
@@ -804,7 +856,7 @@ local function petalBlast(origin: Vector3, dir: Vector3, _color: Color3, power: 
 	local lag = math.max(0, workspace:GetServerTimeNow() - (t0 or workspace:GetServerTimeNow()))
 	local frame = CFrame.lookAt(origin, origin + dir)
 	-- The charge is a quiet swirl; once fired, the petals leave with a strong gust.
-	ClientFX.Sound(WIND_GUST, origin, 0.88 + 0.18 * power, 1.12, 2.4)
+	ClientFX.Sound(WIND_GUST, origin, 0.88 + 0.18 * power, 1.12, 2.4, nil, 0.85)
 	local folder = ClientFX.Folder()
 	-- Wind ribbons: glowing trails weaving along the path
 	local ribbons = {}
