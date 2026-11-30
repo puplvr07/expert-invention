@@ -164,7 +164,7 @@ local function igniteObject(target, playerColor)
 
 				local model = nearby:FindFirstAncestorOfClass("Model")
 				local humanoid = model and model:FindFirstChildOfClass("Humanoid")
-				if humanoid and humanoid.Health > 0 and not model:GetAttribute("Burning") then
+				if humanoid and humanoid.Health > 0 and not model:GetAttribute("Burning") and not model:GetAttribute("WeakPointOnly") then
 					model:SetAttribute("Burning", true)
 					humanoid:TakeDamage(10)
 

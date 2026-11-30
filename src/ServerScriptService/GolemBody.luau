@@ -24,6 +24,7 @@ export type Body = {
 	Core: BasePart,
 	Height: number, -- feet to top of head, in studs
 	HipOffset: number, -- root part center height above the ground
+	SetCollide: (boolean) -> (), -- let players/NPCs collide with the body pieces (off by default)
 }
 
 -- opts: {
@@ -112,8 +113,11 @@ function GolemBody.Build(material: Enum.Material, color: Color3, glow: Color3, m
 		-- The glowing ore
 		core = piece("Torso", "Core", Vector3.new(2.4, 2.4, 1), CFrame.new(0, 0.2, -2.55) * ang(0, 0, 18),
 			{ Material = Enum.Material.Neon, Color = oreColor })
-		piece("Torso", "OreShard", Vector3.new(1.8, 1.8, 0.8), CFrame.new(0.2, 0.3, -2.75) * ang(0, 0, 62),
+		local shard = piece("Torso", "OreShard", Vector3.new(1.8, 1.8, 0.8), CFrame.new(0.2, 0.3, -2.75) * ang(0, 0, 62),
 			{ Material = Enum.Material.Neon, Color = oreColor })
+		-- Marks the weak point: Combat.Damage only hurts a "WeakPointOnly" boss through these
+		core:SetAttribute("WeakPoint", true)
+		shard:SetAttribute("WeakPoint", true)
 
 		if opts.Moss then
 			piece("Torso", "Moss", Vector3.new(5, 0.35, 3), CFrame.new(-0.6, 5.05, 1.8) * ang(6, -12, -8), grass)
@@ -239,6 +243,11 @@ function GolemBody.Build(material: Enum.Material, color: Color3, glow: Color3, m
 		Core = core,
 		Height = 10.2 * S,
 		HipOffset = 5.1 * S,
+		SetCollide = function(enabled: boolean)
+			for _, p in ipairs(parts) do
+				p.CanCollide = enabled
+			end
+		end,
 	}
 end
 

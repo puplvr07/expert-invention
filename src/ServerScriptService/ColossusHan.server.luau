@@ -41,6 +41,7 @@ local TURN_SPEED = 0.9 -- radians per second
 local GLOW = Color3.fromRGB(255, 150, 60)
 local STONE = Color3.fromRGB(118, 112, 104)
 local ORE = Color3.fromRGB(70, 255, 215) -- the glowing weak-point ore on its chest
+local ORE_DAMAGE_MULT = 1 -- damage multiplier for hits on the ore (it's the only thing that hurts it)
 
 local SLAM = { Cooldown = 4.5, Warn = 1.1, Damage = 35, RadiusPerScale = 1.5, Stun = 0.5 }
 local STOMP = { Cooldown = 10, Warn = 0.9, Damage = 22, RangePerScale = 7, Stun = 0.8 }
@@ -312,6 +313,56 @@ local function toss(target: Model)
 end
 
 ------------------------------------------------------------ life cycle
+-- When the body becomes solid, anyone standing inside it would get stuck, so
+-- move them to the nearest free spot outside first.
+local function ejectOverlappingPlayers()
+	if not body then
+		return
+	end
+	local chars = {}
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p.Character then
+			table.insert(chars, p.Character)
+		end
+	end
+	if #chars == 0 then
+		return
+	end
+	local charParams = OverlapParams.new()
+	charParams.FilterType = Enum.RaycastFilterType.Include
+	charParams.FilterDescendantsInstances = chars
+	local inside: { [Model]: boolean } = {}
+	for _, piece in ipairs(body.Model:GetChildren()) do
+		if piece:IsA("BasePart") and piece ~= body.Root then
+			for _, hit in ipairs(workspace:GetPartsInPart(piece, charParams)) do
+				local m = hit:FindFirstAncestorOfClass("Model")
+				if m then
+					inside[m] = true
+				end
+			end
+		end
+	end
+	local bodyParams = OverlapParams.new()
+	bodyParams.FilterType = Enum.RaycastFilterType.Include
+	bodyParams.FilterDescendantsInstances = { body.Model }
+	local center = body.Root.Position
+	for m in pairs(inside) do
+		local r = rootOf(m)
+		if r then
+			local away = Vector3.new(r.Position.X - center.X, 0, r.Position.Z - center.Z)
+			away = away.Magnitude > 0.1 and away.Unit or Vector3.xAxis
+			for i = 1, 60 do
+				local x, z = center.X + away.X * i * 6, center.Z + away.Z * i * 6
+				local y = groundY(x, z, ignoreList()) + 5
+				if #workspace:GetPartBoundsInBox(CFrame.new(x, y + 2, z), Vector3.new(6, 10, 6), bodyParams) == 0 then
+					m:PivotTo(CFrame.new(x, y, z) * m:GetPivot().Rotation)
+					break
+				end
+			end
+		end
+	end
+end
+
 local wake -- forward
 local sleep
 
@@ -481,6 +532,8 @@ function wake()
 	model:SetAttribute("BossName", NAME)
 	model:SetAttribute("MagicColor", GLOW)
 	CollectionService:AddTag(model, "Boss")
+	model:SetAttribute("WeakPointOnly", true) -- only the glowing ore can hurt it (see Combat.Damage)
+	model:SetAttribute("WeakPointMultiplier", ORE_DAMAGE_MULT)
 	caster = SpellRegistry.NewCaster(model, NAME)
 
 	-- Face the nearest player
@@ -534,6 +587,9 @@ function wake()
 		RunService.Heartbeat:Wait()
 	end
 	model:PivotTo(final)
+	-- Now that it has risen, make the body solid (after moving anyone inside it out)
+	ejectOverlappingPlayers()
+	body.SetCollide(true)
 	setJoint("LeftShoulder", CFrame.new(), 1)
 	setJoint("RightShoulder", CFrame.new(), 1)
 	sound(RUMBLE, body.Root, 3, 0.3)
@@ -554,6 +610,7 @@ function sleep()
 	end
 	state = "Waking" -- busy
 	brainToken += 1
+	body.SetCollide(false) -- it sinks into the ground, so stop colliding
 	local model = body.Model
 	local from = model:GetPivot()
 	local to = from - Vector3.new(0, body.Height + 10, 0)
