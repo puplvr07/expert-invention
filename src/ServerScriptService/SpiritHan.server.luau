@@ -342,10 +342,25 @@ local function getClosestEnemy(casterChar: Model, centerPos: Vector3): BasePart?
 			local hum = model:FindFirstChildOfClass("Humanoid")
 			local root = model:FindFirstChild("HumanoidRootPart") or model:FindFirstChild("Torso")
 			if hum and hum.Health > 0 and root and root:IsA("BasePart") then
-				local dist = (root.Position - centerPos).Magnitude
+				-- Weak-point bosses must be hit through their ore, not their root.
+				-- Homing spirits directly on the ore lets Combat.Damage accept the hit.
+				local targetPart = root
+				if model:GetAttribute("WeakPointOnly") == true then
+					local nearestOre, nearestOreDist = nil, math.huge
+					for _, part in ipairs(model:GetDescendants()) do
+						if part:IsA("BasePart") and part:GetAttribute("WeakPoint") == true then
+							local oreDist = (part.Position - centerPos).Magnitude
+							if oreDist < nearestOreDist then
+								nearestOre, nearestOreDist = part, oreDist
+							end
+						end
+					end
+					targetPart = nearestOre or root
+				end
+				local dist = (targetPart.Position - centerPos).Magnitude
 				if dist < shortestDist then
 					shortestDist = dist
-					closestTarget = root
+					closestTarget = targetPart
 				end
 			end
 		end

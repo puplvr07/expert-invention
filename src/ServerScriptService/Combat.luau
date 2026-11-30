@@ -291,13 +291,6 @@ function Combat.Damage(target: Model?, amount: number, attacker, opts: { [string
 	if target:GetAttribute("WeakPointOnly") == true then
 		local part = opts.Part
 		if not (part and part:GetAttribute("WeakPoint") == true) then
-			if now() - (target:GetAttribute("WeakPointHint") or 0) > 1.5 then
-				target:SetAttribute("WeakPointHint", now())
-				local at = part and part:IsA("BasePart") and part.Position or (targetRoot and targetRoot.Position)
-				if at then
-					Combat.Text(at + Vector3.new(0, 4, 0), "AIM FOR THE ORE", Color3.fromRGB(70, 255, 215))
-				end
-			end
 			return 0
 		end
 		local mult = target:GetAttribute("WeakPointMultiplier")
