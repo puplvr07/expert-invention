@@ -2,7 +2,8 @@
 --
 -- Until someone comes close it is just a huge, mossy boulder half sunk in
 -- the ground. Step near it and the ground shakes, the boulder splits, and a
--- rock golem about as tall as two trees drags itself up out of the earth.
+-- hunched, Stone Talus-style rock golem (mossy boulders, huge fists, glowing
+-- ore in its chest) about as tall as two trees drags itself out of the earth.
 --
 -- Attacks:
 --   Fist Slam    : a warning circle under its target, then a fist crashes down
@@ -39,6 +40,7 @@ local WALK_SPEED = 9
 local TURN_SPEED = 0.9 -- radians per second
 local GLOW = Color3.fromRGB(255, 150, 60)
 local STONE = Color3.fromRGB(118, 112, 104)
+local ORE = Color3.fromRGB(70, 255, 215) -- the glowing weak-point ore on its chest
 
 local SLAM = { Cooldown = 4.5, Warn = 1.1, Damage = 35, RadiusPerScale = 1.5, Stun = 0.5 }
 local STOMP = { Cooldown = 10, Warn = 0.9, Damage = 22, RangePerScale = 7, Stun = 0.8 }
@@ -154,7 +156,7 @@ local function makeBoulder()
 	-- A faint glow seeping from the cracks gives it away to the observant
 	local seam = Instance.new("Part")
 	seam.Material = Enum.Material.Neon
-	seam.Color = GLOW
+	seam.Color = ORE
 	seam.Transparency = 0.6
 	seam.Size = Vector3.new(size * 0.04, size * 0.5, size * 0.9)
 	seam.Anchored = true
@@ -469,7 +471,7 @@ function wake()
 	-- Build the colossus deep underground
 	local height = math.clamp(treeHeight() * HEIGHT_IN_TREES, 60, 190)
 	scale = height / 10.2
-	body = GolemBody.Build(Enum.Material.Rock, STONE, GLOW, MAX_HEALTH, { Scale = scale, Moss = true })
+	body = GolemBody.Build(Enum.Material.Rock, STONE, GLOW, MAX_HEALTH, { Scale = scale, Moss = true, Style = "Talus", OreColor = ORE })
 	local model = body.Model
 	model.Name = NAME
 	body.Humanoid.DisplayName = NAME
