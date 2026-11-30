@@ -142,19 +142,9 @@ local function handle(player, actionOrAim, updatedAim)
 		StaffAnim.SetAim(char, channel.Aim)
 	end
 
-	-- Keep the original lightning crackle playing continuously for the full beam.
-	local hum = Instance.new("Sound")
-	hum.Name = "StormLightningCrackle"
-	hum.SoundId = "rbxassetid://9116279358"
-	hum.Volume = 0.42
-	hum.PlaybackSpeed = 0.92
-	hum.Looped = true
-	hum.RollOffMode = Enum.RollOffMode.InverseTapered
-	hum.RollOffMinDistance = 40
-	hum.RollOffMaxDistance = 800
-	hum.Parent = rootPart
-	hum:Play()
-
+	-- Fire the crackle sound via the FX event so every client starts it at the
+	-- same moment (a server-owned Sound replicates with per-client network jitter,
+	-- making the crackle inconsistent across players).
 	fxEvent:FireAllClients("StormBeamStart", char, origin, dir, color, CHANNEL_TIME, BEAM_RANGE)
 
 	local startTime = os.clock()
@@ -194,8 +184,7 @@ local function handle(player, actionOrAim, updatedAim)
 	activeChannels[player] = nil
 	Combat.SetCastSlow(char, "StormChannel", false)
 	if not isPlayer then lastCast[player] = nil end
-	hum:Stop()
-	Debris:AddItem(hum, 2)
+	-- (hum was removed; the crackle sound is now managed client-side)
 	StaffAnim.ClearCircle(char, circleToken, 0.4)
 	task.delay(0.4, function()
 		StaffAnim.Stop(char, animToken)

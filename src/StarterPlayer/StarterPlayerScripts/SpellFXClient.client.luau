@@ -952,6 +952,24 @@ local shields: { [Model]: any } = {}
 -- Lightning Storm uses solid neon cylinders instead of Beam ribbons, which
 -- can read as flat translucent decals at the long distances used by this spell.
 local stormBeams: { [Model]: any } = {}
+local function cleanupStormBeam(char: Model, st: any)
+	if stormBeams[char] == st then
+		stormBeams[char] = nil
+	end
+	if st.crackle then
+		st.crackle:Stop()
+		st.crackle:Destroy()
+	end
+	if st.model then
+		st.model:Destroy()
+	end
+	if st.diedConnection then
+		st.diedConnection:Disconnect()
+	end
+	if st.ancestryConnection then
+		st.ancestryConnection:Disconnect()
+	end
+end
 -- The beam uses only these two opaque Neon colors. Magic Color still supplies
 -- the outline color; the core is a restrained lilac mix of that color.
 local OUTLINE_COLOR = Color3.fromRGB(240, 130, 255)
@@ -1268,10 +1286,7 @@ RunService.Heartbeat:Connect(function(dt)
 	local now = os.clock()
 	for char, st in pairs(stormBeams) do
 		if now >= st.untilT or not char.Parent then
-			if st.model then st.model:Destroy() end
-			if st.diedConnection then st.diedConnection:Disconnect() end
-			if st.ancestryConnection then st.ancestryConnection:Disconnect() end
-			stormBeams[char] = nil
+			cleanupStormBeam(char, st)
 		end
 	end
 	for char, st in pairs(stormBeams) do
@@ -1388,10 +1403,7 @@ spellFxEvent.OnClientEvent:Connect(function(kind, ...)
 		if typeof(char) == "Instance" and typeof(origin) == "Vector3" and typeof(beamDir) == "Vector3" then
 			local previous = stormBeams[char]
 			if previous then
-				if previous.model then previous.model:Destroy() end
-				if previous.diedConnection then previous.diedConnection:Disconnect() end
-				if previous.ancestryConnection then previous.ancestryConnection:Disconnect() end
-				stormBeams[char] = nil
+				cleanupStormBeam(char, previous)
 			end
 			local range = typeof(beamRange) == "number" and beamRange or 90
 			local initialEnd = origin + beamDir * range
@@ -1433,21 +1445,32 @@ spellFxEvent.OnClientEvent:Connect(function(kind, ...)
 			if humanoid then
 				st.diedConnection = humanoid.Died:Connect(function()
 					if stormBeams[char] == st then
-						stormBeams[char] = nil
-						if st.model then st.model:Destroy() end
-						if st.ancestryConnection then st.ancestryConnection:Disconnect() end
+						cleanupStormBeam(char, st)
 					end
 				end)
 			end
 			st.ancestryConnection = char.AncestryChanged:Connect(function(_, parent)
 				if parent == nil and stormBeams[char] == st then
-					stormBeams[char] = nil
-					if st.model then st.model:Destroy() end
-					if st.diedConnection then st.diedConnection:Disconnect() end
+					cleanupStormBeam(char, st)
 				end
 			end)
 			local orbColor = outlineColor:Lerp(STORM_ORB_TINT, STORM_ORB_TINT_MIX)
 			ClientFX.Flash(origin, orbColor, 4, 0.25)
+			-- Start the crackle loop locally so every client hears it at the
+			-- same instant rather than waiting for server Sound replication.
+			local crackle = Instance.new("Sound")
+			crackle.Name = "StormLightningCrackle"
+			crackle.SoundId = "rbxassetid://9116279358"
+			crackle.Volume = 0.42
+			crackle.PlaybackSpeed = 0.92
+			crackle.Looped = true
+			crackle.RollOffMode = Enum.RollOffMode.InverseTapered
+			crackle.RollOffMinDistance = 40
+			crackle.RollOffMaxDistance = 800
+			local beamOriginPart = char:FindFirstChild("HumanoidRootPart") or char.PrimaryPart
+			crackle.Parent = beamOriginPart or workspace
+			crackle:Play()
+			st.crackle = crackle
 		end
 	elseif kind == "StormBeamTick" then
 		local char, origin, endPos, hitSomething = ...
@@ -1471,10 +1494,7 @@ spellFxEvent.OnClientEvent:Connect(function(kind, ...)
 		local char = ...
 		local st = typeof(char) == "Instance" and stormBeams[char] or nil
 		if st then
-			if st.model then st.model:Destroy() end
-			if st.diedConnection then st.diedConnection:Disconnect() end
-			if st.ancestryConnection then st.ancestryConnection:Disconnect() end
-			stormBeams[char] = nil
+			cleanupStormBeam(char, st)
 		end
 	elseif kind == "Circle" then
 		local cf, color, size, life, style, charge = ...

@@ -148,7 +148,7 @@ end
 -- then left...). It follows slopes and stops at walls and cliffs.
 local ICE = { Mana = 30, Cooldown = 4, Range = 45, Step = 3.4, Speed = 60, HitRadius = 5, Damage = 14,
 	FinalDamage = 12, FinalRadius = 9, Launch = 34, TurnPerStep = math.rad(38),
-	SolidWidth = 5.2, SolidHeight = 6.5, SolidTime = 2.1 }
+	SolidWidth = 5.2, SolidHeight = 6.5, SolidTime = 5.0 }
 local ICE_WINDUP = 0.62
 local ICE_SHIELD_POSTURE_DAMAGE = 32
 local BLOOD_SHIELD_POSTURE_DAMAGE = 24
@@ -273,7 +273,7 @@ local function iceSpears(player: Player, character: Model, root: BasePart, aim: 
 		solid.CFrame = CFrame.lookAt(solidCenter, solidCenter + dir)
 		solid.Material = Enum.Material.Ice
 		solid.Color = color:Lerp(Color3.new(1, 1, 1), 0.45)
-		solid.Transparency = 1
+		solid.Transparency = 0.3  -- visible ice block (matches the client crystal visuals)
 		solid.Anchored = true
 		solid.CanCollide = true
 		solid.CanTouch = false
@@ -461,9 +461,12 @@ local function cutRelease(player: Player, character: Model, root: BasePart, aim:
 	local origin = root.Position + Vector3.new(0, 1.2, 0)
 	local dir = (aim and (aim - origin).Magnitude > 0.5) and (aim - origin).Unit or root.CFrame.LookVector
 	local finish = origin + dir * range
-	-- Send the slash audio before the larger hit scan so it starts on the staff
-	-- swipe instead of waiting for all of the line checks to finish.
-	fxEvent:FireAllClients("CutSound", origin, dir)
+	-- Fire the slash audio slightly after the wait so it lines up with the
+	-- visual crescent peak rather than the very first frame of the wind-up.
+	local _cutOrigin, _cutDir = origin, dir
+	task.delay(0.09, function()
+		fxEvent:FireAllClients("CutSound", _cutOrigin, _cutDir)
+	end)
 	local cf = CFrame.lookAt(origin + dir * (range / 2), finish)
 
 	local params = OverlapParams.new()
@@ -525,8 +528,10 @@ local function steelPetals(player: Player, character: Model, root: BasePart, aim
 	setCooldown(player, "SteelPetals", PETAL.Cooldown)
 	SpellRegistry.Note(player, "SteelPetals")
 	local color = Elements.ForSpell(player, "SteelPetals")
-	local token = StaffAnim.Play(character, StaffAnim.CastMove(character, "Summon"), aim)
+	-- Fire the event first so the wind-gust sound reaches clients before the
+	-- Summon animation begins (network latency would otherwise make it late).
 	fxEvent:FireAllClients("Petals", character, target, color, workspace:GetServerTimeNow(), PETAL.Travel, PETAL.Swarm)
+	local token = StaffAnim.Play(character, StaffAnim.CastMove(character, "Summon"), aim)
 
 	task.wait(PETAL.Travel)
 	-- The blades swarm around the target, cutting

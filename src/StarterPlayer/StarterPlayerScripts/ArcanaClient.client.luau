@@ -488,8 +488,20 @@ local function tendrilPoints(base: Vector3, out: Vector3, goal: Vector3, reach: 
 	local s1 = dir:Cross(Vector3.yAxis)
 	s1 = s1.Magnitude > 0.05 and s1.Unit or Vector3.xAxis
 	local s2 = s1:Cross(dir).Unit
-	local zig = math.clamp(dist * 0.08, 1, 4)
+	local zig = math.clamp(dist * 0.09, 1.2, 4.5)
 	local tipDist = dist * reach
+	local corners = 7
+	local cornerOffsets = table.create(corners + 1)
+	cornerOffsets[0] = Vector3.zero
+	cornerOffsets[corners] = Vector3.zero
+	local angle = seed * 2.3
+	for c = 1, corners - 1 do
+		-- Step roughly opposite the previous kink with random spread so each
+		-- corner snaps in a different direction (up, down, left, right, diagonal).
+		angle += math.pi + math.noise(seed * 0.17 + c * 2.9, seed * 0.53) * math.pi * 1.3
+		local amp = zig * (0.75 + 0.5 * math.abs(math.noise(seed * 0.23, c * 1.9))) * math.sin(math.pi * (c / corners))
+		cornerOffsets[c] = (s1 * math.cos(angle) + s2 * math.sin(angle)) * amp
+	end
 	for i = 0, SEGMENTS do
 		local u = i / SEGMENTS -- 0 at the body, 1 at the tip
 		local d = tipDist * u
@@ -497,14 +509,13 @@ local function tendrilPoints(base: Vector3, out: Vector3, goal: Vector3, reach: 
 		-- Leave the body along `out` for the first few studs, then curve in
 		local leave = math.clamp(1 - d / 5, 0, 1)
 		local p = along + out * (math.min(d, 3) * leave)
-		-- Zig-zags, calm at both ends, plus a slow writhe
-		local zt = d / dist
-		local corner = math.floor(zt * 7)
-		local sign = (corner % 2 == 0) and 1 or -1
-		local inCorner = (zt * 7) % 1
-		local zz = sign * (1 - math.abs(inCorner * 2 - 1)) * zig * math.sin(math.pi * math.clamp(zt, 0, 1))
+		-- Sharp multi-directional zig-zags, calm at both ends, plus a slow writhe
+		local zt = math.clamp(d / dist, 0, 1)
+		local pos = zt * corners
+		local c0 = math.min(corners - 1, math.floor(pos))
+		local zz = cornerOffsets[c0]:Lerp(cornerOffsets[c0 + 1], pos - c0)
 		local writhe = math.sin(u * 6 - now * 4 + seed) * 0.35
-		pts[i + 1] = p + s1 * zz + s2 * (writhe + zz * 0.3 * math.sin(seed + corner))
+		pts[i + 1] = p + zz + s2 * writhe
 	end
 	return pts
 end
